@@ -64,3 +64,13 @@ Dans **Réglages ⚙︎**, coche « Je porte une Apple Watch… » si ta montre 
 | 1RM estimé | Epley : charge × (1 + reps / 30) |
 
 Les calories et les macros des plats sont des **moyennes** pour une assiette normale. Tu peux corriger la quantité avant de valider. Si un plat est inconnu, il suffit d'indiquer ses kcal : l'appli estime les macros (20 % protéines, 45 % glucides, 35 % lipides) et retient le plat pour la suite.
+
+## 5. Marques, photos et activités
+
+- **Produits de marque** : écris par exemple « pâtes protéinées Barilla » ou « skyr Danone ». L'appli cherche la fiche du produit dans Open Food Facts, une base gratuite et collaborative de produits vendus en France, et l'applique si elle correspond. Le bouton « Autres produits » permet d'en choisir une autre. Le produit est ensuite mémorisé et fonctionne même hors connexion.
+- **Claude (facultatif)** : avec une clé API Claude, créée sur platform.claude.com et enregistrée dans **Photo** ou **Réglages**, tu peux :
+  - prendre en photo ton assiette ou un emballage. Si un tableau nutritionnel est lisible, ce sont ses chiffres qui sont utilisés ;
+  - décrire un repas : Claude cherche la fiche des marques sur leur site ou sur le web.
+
+  Une analyse coûte environ 2 à 5 centimes. La clé reste sur le téléphone et n'est jamais incluse dans les sauvegardes exportées.
+- **Autres activités** : dans **Séance**, sous « Autre activité », écris par exemple « pilates 45 min ». Les calories de l'activité s'ajoutent à ta dépense du jour.

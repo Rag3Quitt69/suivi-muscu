@@ -330,7 +330,7 @@ function analyseRepas(texte) {
       grammes = { kg: 1000, g: 1, gr: 1, gramme: 1, grammes: 1, ml: 1, cl: 10, l: 1000 }[mg[2]] * v;
       t = t.replace(mg[0], " ");
     } else {
-      const mn = t.match(/(?:^|\s)(\d+(?:[.,]\d+)?|1\/2|1\/4|3\/4)(?:\s*x)?(?=\s|$)/);
+      const mn = t.match(/^(\d+(?:[.,]\d+)?|1\/2|1\/4|3\/4)(?:\s*x)?(?=\s|$)/) || t.match(/\s(?:x\s*)?(\d+(?:[.,]\d+)?)$/);
       if (mn) { nb = mn[1].includes("/") ? mn[1].split("/")[0] / mn[1].split("/")[1] : parseFloat(mn[1].replace(",", ".")); t = t.replace(mn[0], " "); }
     }
     const hit0 = trouveAliment(t);
@@ -342,12 +342,23 @@ function analyseRepas(texte) {
       if (/^(petit|petite|mini)$/.test(w)) facteur = 0.7;
       if (w === "double") facteur = 2;
     });
-    if (!hit0) { res.push({ texte: brut, nom: brut, inconnu: true, g: null, kcal: null, prot: null, gl: null, li: null }); continue; }
+    const requete = t.replace(/\s+/g, " ").trim();
+    if (!hit0) { res.push({ texte: brut, nom: brut, inconnu: true, g: null, kcal: null, prot: null, gl: null, li: null, requete, grammes, nb, web: "auto" }); continue; }
     const a = hit0.a;
     const g = Math.round(grammes ?? (nb ?? 1) * a.portion * facteur);
     const qte = grammes != null ? `${g} g` : `${nb && nb !== 1 ? fmt(nb) + " × " : ""}${a.label}${facteur !== 1 ? (facteur > 1 ? " (grand)" : " (petit)") : ""} ≈ ${g} g`;
-    res.push({ texte: brut, nom: a.nom, g, qte, ...macrosItem(a, g), approx: !!hit0.approx });
+    const item = { texte: brut, nom: a.nom, g, qte, ...macrosItem(a, g), approx: !!hit0.approx, requete, grammes, nb };
+    res.push(item);
     // un deuxième aliment dans le même morceau (« steak frites salade »)
+    // produit de marque ? (mots qui ne sont ni une quantité ni un aliment connu)
+    let sansAliments = reste; const trouves = [hit0];
+    for (let k = 0; k < 3; k++) { const h = trouveAliment(sansAliments); if (!h || h.approx) break; trouves.push(h); sansAliments = (" " + sansAliments + " ").replace(" " + h.al + " ", " "); }
+    const marque = hit0.a.perso ? null : motsMarque(sansAliments);
+    if (marque) {
+      // l'aliment principal du produit (« pizza » plutôt que « fromage » dans « pizza Buitoni 4 fromages »)
+      const princ = trouves.reduce((m, h) => (h.a.portion * h.a.k100 > m.a.portion * m.a.k100 ? h : m));
+      if (princ !== hit0) { const g2 = Math.round(grammes ?? (nb ?? 1) * princ.a.portion * facteur); Object.assign(item, { g: g2, qte: grammes != null ? `${g2} g` : `${nb && nb !== 1 ? fmt(nb) + " × " : ""}${princ.a.label} ≈ ${g2} g` }, macrosItem(princ.a, g2)); }
+      item.nom = princ.a.nom; item.marque = marque; item.web = "marque"; item.base = princ.a.alias; item.baseAl = princ.al; item.nom = `${item.nom} (${brut})`; continue; } // un seul produit : on cherche sa fiche
     let reste2 = reste;
     const vus = new Set([a.nom]);
     for (let k = 0; k < 3; k++) {
@@ -357,10 +368,129 @@ function analyseRepas(texte) {
       reste2 = (" " + reste2 + " ").replace(" " + h2.al + " ", " ");
       if (vus.has(b.nom)) continue;
       vus.add(b.nom);
+      reste = reste2;
       res.push({ texte: h2.al, nom: b.nom, g: b.portion, qte: `${b.label} ≈ ${b.portion} g`, ...macrosItem(b, b.portion) });
     }
   }
   return res;
+}
+const MOTS_NEUTRES = new Set(["assiette", "bol", "portion", "part", "tranche", "verre", "canette", "pot", "poignee", "cuillere", "cuilleree", "c", "s", "cas", "cac", "soupe", "cafe",
+  "paquet", "sachet", "barquette", "boite", "bouteille", "tasse", "morceau", "piece", "carre", "grand", "grande", "gros", "grosse", "petit", "petite", "mini", "maxi", "xl", "double",
+  "copieux", "copieuse", "maison", "fait", "nature", "classique", "normal", "normale", "moyen", "moyenne", "bien", "cuit", "cuite", "cru", "crue", "chaud", "chaude", "froid", "froide",
+  "frais", "fraiche", "demi", "moitie", "entier", "entiere", "plein", "pleine", "dose", "scoop", "kcal", "repas", "midi", "soir", "matin", "encore", "aussi", "peu", "beaucoup", "tout", "toute"]);
+function motsMarque(reste) {
+  const m = String(reste).split(" ").filter((w) => w.length >= 2 && !STOP.has(w) && !MOTS_NEUTRES.has(w) && NOMBRES[w] == null && !/\d/.test(w));
+  return m.length ? m.join(" ") : null;
+}
+
+// ---------------------------------------------------------------------
+//  Recherche en ligne des fiches nutritionnelles (Open Food Facts)
+// ---------------------------------------------------------------------
+const OFF_CHAMPS = "code,product_name,product_name_fr,brands,nutriments,serving_quantity,serving_size,quantity";
+async function getJSON(url, ms) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+function produitOFF(p) {
+  const n = p.nutriments || {};
+  let k = n["energy-kcal_100g"]; if (k == null && n.energy_100g != null) k = n.energy_100g / 4.184;
+  const nom = (p.product_name_fr || p.product_name || "").trim();
+  const marque = [].concat(p.brands || []).join(", ").split(",").map((b) => b.replace(/^[a-z]{2}:/, "").trim()).filter(Boolean)[0] || "";
+  if (k == null || !nom || k < 0 || k > 950) return null;
+  if (n.proteins_100g == null && n.carbohydrates_100g == null && n.fat_100g == null) return null;
+  // fiche incohérente (kcal très loin de 4 × P + 4 × G + 9 × L) : on l'écarte
+  const calc = 4 * (n.proteins_100g || 0) + 4 * (n.carbohydrates_100g || 0) + 9 * (n.fat_100g || 0);
+  if (calc > k * 1.35 + 25 || k > calc * 1.6 + 40) return null;
+  const v = (x) => (x == null || isNaN(x) ? 0 : Math.round(Number(x) * 10) / 10);
+  const portion = Number(p.serving_quantity) > 0 && Number(p.serving_quantity) < 2000 ? Math.round(Number(p.serving_quantity)) : null;
+  return { nom, marque: marque.charAt(0).toUpperCase() + marque.slice(1), k100: Math.round(k), p100: v(n.proteins_100g), g100: v(n.carbohydrates_100g), l100: v(n.fat_100g),
+    portion, portionLabel: p.serving_size || "", code: p.code || "" };
+}
+const CACHE_WEB = {};
+// traductions utiles : beaucoup de fiches de marque sont nommées en anglais (Protein+, bar, drink…)
+const SYNONYMES = { proteine: "protein", proteinee: "protein", proteines: "protein", proteinees: "protein", proteinés: "protein", hyperproteine: "protein",
+  pate: "pasta", pates: "pasta", barre: "bar", boisson: "drink", chocolat: "chocolate", fromage: "cheese", poulet: "chicken", glace: "ice cream" };
+async function chercherOFF(q) {
+  try { const d = await getJSON(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=30&fields=${OFF_CHAMPS}`, 10000); return d.hits || []; }
+  catch { return null; }
+}
+async function chercherEnLigne(texte, marque = null, base = [], baseAl = "") {
+  const mots = norm(texte).replace(/\d+(?:[.,]\d+)?\s*(g|kg|ml|cl|l)\b/g, " ").split(" ")
+    .filter((w) => w.length > 1 && !STOP.has(w) && !MOTS_NEUTRES.has(w) && NOMBRES[w] == null && !/^\d/.test(w));
+  if (!mots.length) return [];
+  const cle = mots.join(" ") + "|" + (marque || "");
+  if (CACHE_WEB[cle]) return CACHE_WEB[cle];
+  const trad = (w) => SYNONYMES[w] || SYNONYMES[singulier(w)] || w;
+  const traduits = mots.map(trad);
+  const mq = marque ? norm(marque).split(" ").map(singulier) : [];
+  const estMq = (w) => mq.includes(singulier(w));
+  const variantes = [mots.join(" "), traduits.join(" ")];
+  // paires de mots (la recherche exige tous les mots) : d'abord celles avec la marque et un mot traduit, ex. « barilla protein »
+  const tous = [...new Set(mots.concat(traduits))];
+  const paires = [];
+  for (let a = 0; a < tous.length; a++) for (let b = a + 1; b < tous.length; b++) {
+    const u = tous[a], v = tous[b]; if (trad(u) === trad(v)) continue;
+    paires.push({ q: `${u} ${v}`, p: (estMq(u) || estMq(v) ? 2 : 0) + (traduits.includes(u) && !mots.includes(u) ? 0.5 : 0) + (traduits.includes(v) && !mots.includes(v) ? 0.5 : 0) });
+  }
+  paires.sort((x, y) => y.p - x.p).forEach((x) => variantes.push(x.q));
+  mq.forEach((w) => variantes.push(w));
+  let bruts = [], horsLigne = true;
+  const reponses = await Promise.all([...new Set(variantes)].slice(0, 8).map(chercherOFF));
+  reponses.forEach((r) => { if (r) { horsLigne = false; bruts = bruts.concat(r); } });
+  if (!bruts.length) { // dernier recours : ancienne recherche, plus lente
+    try { const d = await getJSON(`https://fr.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(mots.join(" "))}&search_simple=1&action=process&json=1&page_size=30&fields=${OFF_CHAMPS}`, 15000); bruts = d.products || []; horsLigne = false; } catch {}
+  }
+  if (horsLigne && !bruts.length) throw new Error("hors ligne");
+  // mots qui distinguent le produit (on écarte l'aliment générique déjà reconnu, ex. « pâtes »)
+  const baseMots = [...new Set([].concat(base).join(" ").split(" ").filter((w) => w.length > 2).map(singulier))];
+  let cles = mots.filter((w) => !baseMots.includes(singulier(w)));
+  if (!cles.length) cles = mots;
+  const cibles = (w) => [w, trad(w)].filter((x) => x.length >= 2);
+  const vus = new Set(); const res = [];
+  bruts.forEach((p, i) => {
+    const o = produitOFF(p); if (!o) return;
+    const k = norm(o.nom + o.marque) + o.k100; if (vus.has(k)) return; vus.add(k);
+    const txt = singulier(norm(o.nom + " " + o.marque));
+    const touche = cles.filter((w) => cibles(w).some((c) => (" " + txt + " ").includes(" " + singulier(c)) || (c.length > 3 && txt.includes(singulier(c))))).length;
+    const alMots = baseAl.split(" ").filter((w) => w.length > 2);
+    const alTouche = alMots.filter((w) => [w, trad(w)].some((c) => (" " + txt + " ").includes(" " + singulier(c)))).length;
+    o.score = touche / cles.length + (alMots.length ? 0.1 * alTouche / alMots.length : 0) - txt.split(" ").length * 0.005;
+    // le produit doit être du même type que l'aliment reconnu (spaghetti ⊂ pâtes, bar ⊂ barre…)
+    o.typeOK = !baseMots.length || baseMots.some((w) => [w, trad(w)].some((c) => (" " + txt + " ").includes(" " + singulier(c))));
+    o.marqueOK = !mq.length || mq.some((m) => norm(o.marque + " " + o.nom).includes(m));
+    o.rang = i; res.push(o);
+  });
+  res.sort((a, b) => (b.marqueOK + b.typeOK) - (a.marqueOK + a.typeOK) || b.score - a.score || a.rang - b.rang);
+  return (CACHE_WEB[cle] = res.slice(0, 8));
+}
+// applique un produit trouvé en ligne à une ligne du brouillon
+function appliquerProduit(x, o) {
+  // quantité : poids indiqué > portion de l'aliment reconnu > portion de la fiche > 100 g
+  const avant = x.avantWeb || x;
+  const sec = /\bcuite?s?\b/i.test(avant.nom || "") && o.k100 > 250;
+  let g = x.grammes != null ? Math.round(x.grammes) : null;
+  if (g == null) g = !avant.inconnu && avant.g ? Math.round(sec ? avant.g / 2.5 : avant.g) : Math.round((x.nb ?? 1) * (o.portion || 100));
+  if (!x.avantWeb) x.avantWeb = { nom: x.nom, k100: x.k100, p100: x.p100, g100: x.g100, l100: x.l100, g: x.g, qte: x.qte, inconnu: x.inconnu };
+  Object.assign(x, { nom: o.marque ? `${o.nom} – ${o.marque}` : o.nom, k100: o.k100, p100: o.p100, g100: o.g100, l100: o.l100, g, inconnu: false, approx: false, produit: o });
+  x.sec = sec && x.grammes != null;
+  x.qte = x.grammes != null ? `${g} g` : sec ? `portion ≈ ${g} g sec (≈ ${Math.round(g * 2.5)} g cuit)` : !avant.inconnu && avant.qte ? avant.qte.replace(/≈ \d+ g/, `≈ ${g} g`) : o.portion ? `${x.nb && x.nb !== 1 ? fmt(x.nb) + " × " : ""}${o.portionLabel || o.portion + " g"} ≈ ${g} g` : `${g} g`;
+  Object.assign(x, macrosItem(x, g));
+}
+function lancerRechercheWeb(i, manuel = false, requete = null) {
+  const x = brouillon[i]; if (!x) return;
+  x.etatWeb = "cherche"; majCarteBrouillon(i);
+  const q = requete || x.texte;
+  chercherEnLigne(q, requete ? null : x.marque, requete ? [] : x.base || [], requete ? "" : x.baseAl || "").then((l) => {
+    if (brouillon[i] !== x) return;
+    x.choix = l; x.etatWeb = l.length ? "ok" : "rien";
+    const meilleur = l[0];
+    // application automatique : produit qui correspond au texte (et à la marque si on en a détecté une)
+    if (meilleur && (manuel || (meilleur.marqueOK && meilleur.typeOK && meilleur.score >= 0.6))) appliquerProduit(x, meilleur);
+    else if (l.length) x.voirChoix = true;
+    if (manuel) x.voirChoix = l.length > 1;
+    majCarteBrouillon(i);
+  }).catch(() => { x.etatWeb = "horsligne"; majCarteBrouillon(i); });
 }
 function momentAuto() {
   const h = new Date().getHours();
@@ -373,7 +503,7 @@ const MOMENTS = ["Petit-déjeuner", "Déjeuner", "Collation", "Dîner"];
 // ---------------------------------------------------------------------
 let onglet = "seance";
 const etat = { filtreGroupe: null, recherche: "", jourRepas: jourCle(), exoProgres: null };
-const TITRES = { seance: "Séance", programme: "Programme", exercices: "Exercices & machines", repas: "Repas & calories", progres: "Progression", reglages: "Réglages" };
+const TITRES = { seance: "Séance", programme: "Programme", exercices: "Exercices & machines", repas: "Repas & calories", photo: "Photo du repas", progres: "Progression", reglages: "Réglages" };
 
 function aller(t) {
   onglet = t;
@@ -384,7 +514,7 @@ function aller(t) {
 function render() {
   $("#titre").textContent = TITRES[onglet];
   const v = $("#vue");
-  v.innerHTML = { seance: vueSeance, programme: vueProgramme, exercices: vueExercices, repas: vueRepas, progres: vueProgres, reglages: vueReglages }[onglet]();
+  v.innerHTML = { seance: vueSeance, programme: vueProgramme, exercices: vueExercices, repas: vueRepas, photo: vuePhoto, progres: vueProgres, reglages: vueReglages }[onglet]();
   brancherGraphs();
   if (onglet === "exercices") { const i = $("#rech-exo"); if (i && etat.focusRech) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
 }
@@ -424,9 +554,12 @@ function vueSeance() {
       <div class="card"><h3>Autre séance</h3>
         <div class="row wrap">${db.programme.jours.map((j) => `<button class="btn sec sm" data-a="demarrer" data-id="${j.id}">${esc(j.nom)}</button>`).join("")}
         <button class="btn sec sm" data-a="demarrer" data-id="">+ Séance libre</button></div></div>
+      <div class="card"><h3>Autre activité</h3>
+        <div class="muted small mb">Pilates, yoga, foot, vélo… écris ce que tu as fait, je l'ajoute à tes dépenses du jour.</div>
+        <div class="row"><input id="activite-txt" placeholder="Ex : pilates 45 min" autocomplete="off"><button class="btn" data-a="activite">Ajouter</button></div></div>
       <div class="card"><h3>Historique</h3>
         ${derniers.length ? derniers.map((x) => `<div class="repas-item" data-a="voir-seance" data-id="${x.id}">
-          <div class="grow"><b>${esc(x.jour || "Séance libre")}</b><div class="muted">${dateFr(x.date)} · ${Math.round((x.fin - x.debut) / 60000)} min · ${x.exos.length} exos${x.records ? ` · <span class="pr">${x.records} record${x.records > 1 ? "s" : ""}</span>` : ""}</div></div>
+          <div class="grow"><b>${esc(x.jour || "Séance libre")}</b><div class="muted">${dateFr(x.date)} · ${Math.round((x.fin - x.debut) / 60000)} min · ${x.activite ? "activité" : x.exos.length + " exos"}${x.records ? ` · <span class="pr">${x.records} record${x.records > 1 ? "s" : ""}</span>` : ""}</div></div>
           <span class="muted">${x.kcal} kcal ›</span></div>`).join("") : `<div class="vide">Aucune séance enregistrée pour l'instant.</div>`}
       </div>`;
   }
@@ -505,9 +638,49 @@ function terminer() {
 function voirSeance(id) {
   const s = db.seances.find((x) => x.id === id); if (!s) return;
   ouvrirModal(`<div class="row between"><h2>${esc(s.jour || "Séance libre")}</h2><button class="x" data-a="fermer">✕</button></div>
-    <div class="muted mb">${dateFr(s.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${Math.round((s.fin - s.debut) / 60000)} min · ${s.kcal} kcal</div>
+    <div class="muted mb">${dateFr(s.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${Math.round((s.fin - s.debut) / 60000)} min · ${s.kcal} kcal${s.activite ? " · activité hors musculation" : ""}</div>
     ${s.exos.map((e) => `<div class="repas-item"><div class="grow"><b>${esc(e.nom)}</b><div class="muted">${seriesTxt(e.series)}</div></div></div>`).join("")}
     <button class="btn bad full mt" data-a="suppr-seance" data-id="${s.id}">Supprimer cette séance</button>`);
+}
+
+// --- Activités hors musculation (pilates, yoga, sports…) ---
+// MET moyens (Compendium des activités physiques)
+const ACTIVITES = [
+  [/pilates/, "Pilates", 3.5], [/yoga/, "Yoga", 2.8], [/stretch|etirement|mobilite/, "Étirements / mobilité", 2.3],
+  [/course|footing|jogging|running|courir/, "Course à pied", 9], [/marche|balade|promenade/, "Marche", 3.5], [/rando/, "Randonnée", 6],
+  [/velo|vtt|cyclisme|spinning|biking/, "Vélo", 7], [/natation|nage|piscine/, "Natation", 7], [/foot|futsal|five/, "Football", 7],
+  [/basket/, "Basket", 6.5], [/hand/, "Handball", 8], [/rugby/, "Rugby", 8], [/volley/, "Volley", 4], [/tennis(?! de table)/, "Tennis", 7.3],
+  [/padel/, "Padel", 6], [/squash/, "Squash", 7.3], [/badminton/, "Badminton", 5.5], [/ping|tennis de table/, "Tennis de table", 4],
+  [/boxe|mma|jjb|judo|karate|lutte|combat|kick/, "Sport de combat", 9], [/danse|zumba/, "Danse", 5], [/escalade|bloc|grimpe/, "Escalade", 7.5],
+  [/ski|snow/, "Ski / snowboard", 6], [/surf/, "Surf", 3.5], [/crossfit|hiit|circuit|tabata/, "HIIT / CrossFit", 8], [/golf/, "Golf", 4.3],
+  [/rameur|aviron/, "Rameur", 7], [/corde/, "Corde à sauter", 11], [/muscu|renfo/, "Renforcement", 5],
+];
+function analyseActivite(txt) {
+  const t = norm(txt);
+  let min = null;
+  const h = t.match(/(\d+(?:[.,]\d+)?)\s*h(?:eures?)?\s*(\d+)?/);
+  const m = t.match(/(\d+)\s*(?:min|mn|minutes?)\b/);
+  if (h) min = parseFloat(h[1].replace(",", ".")) * 60 + (h[2] ? parseInt(h[2]) : 0);
+  else if (m) min = parseInt(m[1]);
+  else { const n = t.match(/\b(\d+)\b/); if (n) min = parseInt(n[1]); }
+  const a = ACTIVITES.find(([re]) => re.test(t));
+  const nom = a ? a[1] : (txt.replace(/\d+[\s,.]*(h(eures?)?|min(utes?)?|mn)?/gi, "").replace(/\b(de|du|d')\b/gi, " ").replace(/\s+/g, " ").trim() || "Activité");
+  const met = a ? a[2] : 5;
+  return { nom: nom.charAt(0).toUpperCase() + nom.slice(1), min: Math.round(min || 60), met, connue: !!a };
+}
+const kcalActivite = (met, min) => Math.round(met * poidsActuel() * (min / 60));
+function ouvrirActivite(txt) {
+  if (!txt.trim()) return toast("Écris l'activité et sa durée, ex : pilates 45 min");
+  const a = analyseActivite(txt);
+  ouvrirModal(`<h2>Ajouter une activité</h2>
+    <label class="lbl">Activité</label><input id="act-nom" value="${esc(a.nom)}">
+    <div class="row"><div class="grow"><label class="lbl">Durée (min)</label><input id="act-min" inputmode="numeric" value="${a.min}"></div>
+    <div class="grow"><label class="lbl">Calories dépensées</label><input id="act-kcal" inputmode="numeric" value="${kcalActivite(a.met, a.min)}"></div></div>
+    <div class="row"><div class="grow"><label class="lbl">Jour</label><select id="act-jour"><option value="0">Aujourd'hui</option><option value="1">Hier</option></select></div></div>
+    <p class="muted small">${a.connue ? `Estimation : intensité ${fmt(a.met)} MET × ${fmt(poidsActuel())} kg × durée.` : "Activité non reconnue : estimation d'intensité moyenne, corrige les calories si ta montre te donne un chiffre."} Si tu importes tes données Santé avec une montre, ces calories y sont peut-être déjà.</p>
+    <input type="hidden" id="act-met" value="${a.met}">
+    <div class="row mt"><button class="btn sec grow" data-a="fermer">Annuler</button><button class="btn ok grow" data-a="valider-activite">Enregistrer</button></div>`);
+  $("#act-min").addEventListener("input", (e) => { $("#act-kcal").value = kcalActivite(num($("#act-met").value), num(e.target.value) || 0); });
 }
 
 // --- Minuteur de repos ---
@@ -646,13 +819,13 @@ function vueRepas() {
       <div class="small muted mt">${(() => { const dj = depenseJour(cle), sa = (db.sante || {})[cle]; return dj.source === "sante" ? `❤️ Dépense depuis Santé : repos ${fmt(sa.repos ?? metabolisme(), 0)} + active ${fmt(sa.actif, 0)} kcal${sa.pas ? ` · ${fmt(sa.pas, 0)} pas` : ""}` : `Dépense estimée (pas de données Santé ce jour)`; })()} · <button class="lien" data-a="coller-sante">Importer Santé</button></div>
     </div>
     <div class="card"><h3>Qu'as-tu mangé ?</h3>
-      <textarea id="repas-txt" placeholder="Ex : 2 œufs, 200g riz, blanc de poulet, une pomme&#10;ou : kebab frites et un coca"></textarea>
-      <div class="row mt"><select id="repas-moment" style="width:auto">${MOMENTS.map((m) => `<option ${m === momentAuto() ? "selected" : ""}>${m}</option>`).join("")}</select>
-      <button class="btn grow" data-a="analyser">Calculer</button></div>
+      <textarea id="repas-txt" placeholder="Ex : 2 œufs, 200g pâtes protéinées Barilla, skyr Danone, une pomme&#10;ou : kebab frites et un coca"></textarea>
+      <div class="row mt"><button class="btn grow" data-a="analyser">Calculer les macros</button>
+      ${cleIA() ? `<button class="btn sec" data-a="analyser-ia-repas" title="Claude cherche les fiches sur le web">✨ Claude</button>` : ""}</div>
       ${frequents.length ? `<div class="muted small mt">Ajout rapide :</div><div class="chips mt">${frequents.map((f) => `<button class="chip" data-a="rapide" data-t="${esc(f)}">${esc(f)}</button>`).join("")}</div>` : ""}
     </div>
-    ${MOMENTS.map((m) => { const l = items.filter((x) => x.moment === m); if (!l.length) return ""; return `<div class="card"><div class="row between"><h3>${m}</h3><span class="muted">${fmt(l.reduce((t, x) => t + x.kcal, 0), 0)} kcal</span></div>
-      ${l.map((x) => `<div class="repas-item"><div class="grow">${esc(x.nom)}<div class="muted small">${esc(x.qte || "")} · ${macrosTxt(x)}</div></div><span class="kcal">${x.kcal}</span><button class="x" data-a="suppr-repas" data-id="${x.id}">✕</button></div>`).join("")}</div>`; }).join("")}
+    ${items.length ? `<div class="card"><div class="row between"><h3>Mangé ${estAuj ? "aujourd'hui" : "ce jour-là"}</h3><span class="muted">${items.length} élément${items.length > 1 ? "s" : ""}</span></div>
+      ${items.map((x) => `<div class="repas-item"><div class="grow">${esc(x.nom)}<div class="muted small">${esc(x.qte || "")} · ${macrosTxt(x)}</div></div><span class="kcal">${x.kcal}</span><button class="x" data-a="suppr-repas" data-id="${x.id}">✕</button></div>`).join("")}</div>` : ""}
     <p class="muted small">Objectif = dépense du jour (données Santé, sinon métabolisme ${metabolisme()} kcal × activité ${db.profil.activite} + séances) ${db.profil.objectif ? (db.profil.objectif > 0 ? "+ " : "− ") + Math.abs(db.profil.objectif) + " kcal (objectif)" : ""}${db.profil.ajust ? ` ${db.profil.ajust > 0 ? "+" : "−"} ${Math.abs(db.profil.ajust)} kcal (ajustement coach)` : ""}. Les valeurs des plats sont des estimations moyennes, modifiables avant validation. Réglages ⚙︎ pour ton profil.</p>`;
 }
 function alimentsFrequents() {
@@ -672,23 +845,171 @@ function totalMacros(l) {
 }
 function dessinerAnalyse(moment) {
   const tot = brouillon.reduce((t, x) => t + (x.kcal || 0), 0);
-  ouvrirModal(`<div class="row between"><h2>${moment}</h2><button class="x" data-a="fermer">✕</button></div>
-    <p class="muted small">Vérifie et ajuste les quantités si besoin.</p>
-    ${brouillon.map((x, i) => `<div class="card" style="padding:10px">
-      <div class="row between"><b class="${x.inconnu ? "inconnu" : ""}">${x.inconnu ? "❓ " + esc(x.texte) : esc(x.nom)}</b><button class="x" data-a="suppr-brouillon" data-i="${i}">✕</button></div>
-      ${x.inconnu ? `<div class="muted small">Plat inconnu : indique au moins ses calories (étiquette, appli du resto…). Laisse les macros vides si tu ne les connais pas, je les estime. Je le retiendrai pour la prochaine fois.</div>
-        <div class="row mt"><input data-b="${i}" data-f="kcalLibre" inputmode="numeric" placeholder="kcal"><input data-b="${i}" data-f="protLibre" inputmode="decimal" placeholder="P (g)"><input data-b="${i}" data-f="glLibre" inputmode="decimal" placeholder="G (g)"><input data-b="${i}" data-f="liLibre" inputmode="decimal" placeholder="L (g)"></div>`
-      : `<div class="muted small">${x.approx ? "≈ correspondance approximative · " : ""}${esc(x.qte)}</div>
-        <div class="row mt"><input data-b="${i}" data-f="g" inputmode="numeric" value="${x.g}" style="width:90px"><span class="muted">g</span><span class="grow"></span><b data-kc="${i}">${x.kcal} kcal</b></div>
-        <div class="muted small mt" data-mc="${i}">${macrosTxt(x)}</div>`}
-    </div>`).join("")}
+  ouvrirModal(`<div class="row between"><h2>Ce que tu as mangé</h2><button class="x" data-a="fermer">✕</button></div>
+    <p class="muted small">Les produits de marque sont cherchés automatiquement en ligne. Vérifie et ajuste les quantités si besoin.</p>
+    ${brouillon.map((x, i) => `<div class="card" style="padding:10px" id="bc-${i}">${carteBrouillon(x, i)}</div>`).join("")}
+    ${brouillon.remarque ? `<div class="small muted">💬 ${esc(brouillon.remarque)}</div>` : ""}
     <div class="row between mt"><b>Total</b><b id="tot-brouillon">${tot} kcal</b></div>
     <div class="muted small" id="tot-macros">${macrosTxt(totalMacros(brouillon))}</div>
     <button class="btn full mt" data-a="valider-repas" data-m="${moment}">Ajouter</button>`);
+  brouillon.forEach((x, i) => { if (x.web && !x.etatWeb) lancerRechercheWeb(i); });
+}
+function carteBrouillon(x, i) {
+  const web = x.etatWeb === "cherche" ? `<div class="small" style="color:var(--acc)">🌐 Recherche de la fiche nutritionnelle sur Internet…</div>`
+    : x.etatWeb === "horsligne" ? `<div class="small inconnu">Pas de connexion : recherche en ligne impossible.</div>`
+    : x.etatWeb === "rien" ? `<div class="small muted">🌐 Aucune fiche trouvée en ligne${x.inconnu ? "" : ", j'utilise une estimation moyenne"}.</div>` : "";
+  const iaTxt = x.ia ? `<div class="small" style="color:var(--ok)">✨ ${{ etiquette: "Étiquette lue sur la photo", site: "Fiche trouvée en ligne", estimation: "Estimation de Claude" }[x.ia.source] || "Claude"}${x.ia.detail ? " · " + esc(x.ia.detail) : ""} · ${fmt(x.k100, 0)} kcal / 100 g</div>` : "";
+  const prod = x.ia ? iaTxt : x.produit ? `<div class="small" style="color:var(--ok)">🌐 Fiche ${esc(x.produit.nom)}${x.produit.marque ? " – " + esc(x.produit.marque) : ""} · ${x.produit.k100} kcal / 100 g${x.produit.portion ? ` · portion ${esc(x.produit.portionLabel || x.produit.portion + " g")}` : ""}</div>` : "";
+  const choix = x.voirChoix && x.choix && x.choix.length ? `<div class="mt">${x.choix.map((o, k) => `<div class="repas-item" data-a="choisir-produit" data-i="${i}" data-k="${k}">
+      <div class="grow small"><b>${esc(o.nom)}</b>${o.marque ? ` · ${esc(o.marque)}` : ""}<div class="muted">${o.k100} kcal · P ${fmt(o.p100)} · G ${fmt(o.g100)} · L ${fmt(o.l100)} /100 g${o.portion ? ` · portion ${o.portion} g` : ""}</div></div><span class="lien">Choisir</span></div>`).join("")}
+      ${x.avantWeb && x.produit ? `<button class="lien" data-a="annuler-produit" data-i="${i}">↩︎ Revenir à l'estimation</button>` : ""}</div>` : "";
+  const liens = `<div class="row wrap mt">${x.choix && x.choix.length ? `<button class="lien" data-a="voir-choix" data-i="${i}">${x.voirChoix ? "Masquer" : "Autres produits"} (${x.choix.length})</button>` : ""}
+      <button class="lien" data-a="web-manuel" data-i="${i}">🔎 Chercher une marque</button></div>`;
+  return `<div class="row between"><b class="${x.inconnu ? "inconnu" : ""}">${x.inconnu ? "❓ " + esc(x.texte) : esc(x.nom)}</b><button class="x" data-a="suppr-brouillon" data-i="${i}">✕</button></div>
+    ${web}${prod}
+    ${x.sec ? `<div class="small" style="color:var(--warn)">⚠️ Fiche pour 100 g de produit <b>sec</b> (avant cuisson). Si tu as pesé tes pâtes cuites : <button class="lien" data-a="cuit-sec" data-i="${i}">convertir le poids cuit en sec (÷ 2,5)</button></div>` : ""}
+    ${x.inconnu ? (x.etatWeb === "cherche" ? "" : `<div class="muted small">Plat inconnu : indique au moins ses calories (étiquette, appli du resto…), ou cherche-le en ligne. Laisse les macros vides si tu ne les connais pas, je les estime. Je le retiendrai pour la prochaine fois.</div>
+      <div class="row mt"><input data-b="${i}" data-f="kcalLibre" inputmode="numeric" placeholder="kcal" value="${x.kcal ?? ""}"><input data-b="${i}" data-f="protLibre" inputmode="decimal" placeholder="P (g)"><input data-b="${i}" data-f="glLibre" inputmode="decimal" placeholder="G (g)"><input data-b="${i}" data-f="liLibre" inputmode="decimal" placeholder="L (g)"></div>`)
+    : `<div class="muted small">${x.approx ? "≈ correspondance approximative · " : ""}${esc(x.qte)}</div>
+      <div class="row mt"><input data-b="${i}" data-f="g" inputmode="numeric" value="${x.g}" style="width:90px"><span class="muted">g</span><span class="grow"></span><b data-kc="${i}">${x.kcal} kcal</b></div>
+      <div class="muted small mt" data-mc="${i}">${macrosTxt(x)}</div>`}
+    ${choix}${liens}`;
+}
+function majCarteBrouillon(i) {
+  const c = $("#bc-" + i); if (c) c.innerHTML = carteBrouillon(brouillon[i], i);
+  const t = $("#tot-brouillon"); if (t) t.textContent = brouillon.reduce((s, y) => s + (num(y.kcal) || 0), 0) + " kcal";
+  const m = $("#tot-macros"); if (m) m.textContent = macrosTxt(totalMacros(brouillon));
 }
 
 // ---------------------------------------------------------------------
-//  Vue : Progrès
+//  Claude : photo du repas, étiquettes nutritionnelles, recherche web
+//  (appel direct depuis le téléphone avec la clé API de l'utilisateur)
+// ---------------------------------------------------------------------
+const CLE_API = "carnetMuscu.cleAPI"; // stockée à part : jamais incluse dans les sauvegardes exportées
+const cleIA = () => localStorage.getItem(CLE_API) || "";
+let SDK = null;
+async function clientIA() {
+  if (!SDK) SDK = await import("https://esm.sh/@anthropic-ai/sdk@1.14.0");
+  return new SDK.default({ apiKey: cleIA(), dangerouslyAllowBrowser: true });
+}
+const PROMPT_NUTRI = `Tu es le coach nutrition d'une appli de suivi de musculation (utilisateur en France, prise de muscle propre).
+On te donne une photo de ce qu'il mange et/ou une description. Identifie chaque aliment ou plat et donne ses valeurs nutritionnelles.
+
+Règles, par ordre de priorité :
+1. Si un tableau de valeurs nutritionnelles ou une étiquette est lisible sur la photo, base-toi UNIQUEMENT sur ces chiffres (pour 100 g et, si indiquée, la portion). Source = "etiquette".
+2. Sinon, si c'est un produit de marque (marque visible ou citée), cherche sa fiche avec la recherche web : site officiel de la marque en priorité, puis Open Food Facts, puis un site ou un blog fiable. Source = "site". Indique le site dans "detail".
+3. Sinon, estime à partir de valeurs moyennes françaises (Ciqual) pour un plat de ce type. Source = "estimation".
+Pour les pâtes, le riz et les autres féculents, précise si les valeurs sont pour le produit cru/sec ou cuit, et donne la quantité dans le même état.
+Estime la quantité réellement mangée (en grammes) d'après la photo, la taille de l'assiette, la portion indiquée sur l'emballage ou la description. Si l'utilisateur donne une quantité, utilise-la.
+
+Réponds UNIQUEMENT avec un bloc \`\`\`json contenant :
+{"aliments":[{"nom":"nom court en français","marque":"marque ou null","quantite_g":nombre,"pour_100g":{"kcal":nombre,"proteines":nombre,"glucides":nombre,"lipides":nombre},"source":"etiquette|site|estimation","detail":"précision courte (ex : étiquette lue, barilla.fr, valeurs pour pâtes sèches)"}],"remarque":"une phrase utile ou chaîne vide"}`;
+async function analyserIA({ texte = "", image = null }) {
+  if (!cleIA()) throw new Error("Ajoute ta clé API Claude dans l'onglet Photo ou dans Réglages.");
+  const client = await clientIA();
+  const content = [];
+  if (image) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } });
+  content.push({ type: "text", text: image ? `Photo de ce que je mange.${texte ? " Précisions : " + texte : ""}` : `Ce que j'ai mangé : ${texte}` });
+  const user = { role: "user", content };
+  let contenuAssistant = [], r;
+  try {
+    for (let k = 0; k < 4; k++) {
+      r = await client.beta.messages.create({
+        model: "claude-opus-5-5",
+        max_tokens: 16000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "medium" },
+        system: PROMPT_NUTRI,
+        tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5, user_location: { type: "approximate", country: "FR" } }],
+        messages: contenuAssistant.length ? [user, { role: "assistant", content: contenuAssistant }] : [user],
+      });
+      contenuAssistant = contenuAssistant.concat(r.content);
+      if (r.stop_reason !== "pause_turn") break; // pause_turn : la recherche web continue, on relance
+    }
+  } catch (e) {
+    const A = SDK && SDK.default;
+    if (A && e instanceof A.AuthenticationError) throw new Error("Clé API refusée : vérifie-la dans Réglages.");
+    if (A && e instanceof A.PermissionDeniedError) throw new Error("Cette clé n'a pas accès au modèle (vérifie ton compte Claude).");
+    if (A && e instanceof A.RateLimitError) throw new Error("Trop de demandes ou crédit épuisé : réessaie dans un moment, ou vérifie ton crédit API.");
+    if (A && e instanceof A.APIConnectionError) throw new Error("Pas de connexion à Internet.");
+    if (A && e instanceof A.APIError) throw new Error(`Erreur de l'API Claude (${e.status ?? "?"}) : ${e.message}`);
+    throw new Error("Impossible de joindre Claude : " + (e.message || e));
+  }
+  if (r.stop_reason === "refusal") throw new Error("Claude n'a pas pu analyser cette demande.");
+  const txt = contenuAssistant.filter((b) => b.type === "text").map((b) => b.text).join("");
+  const m = txt.match(/```json\s*([\s\S]*?)```/) || txt.match(/(\{[\s\S]*\})/);
+  if (!m) throw new Error("Réponse de Claude illisible, réessaie.");
+  return JSON.parse(m[1]);
+}
+// réponse de Claude → lignes du brouillon (quantité modifiable, macros recalculées)
+function itemsDepuisIA(rep) {
+  return (rep.aliments || []).map((a) => {
+    const c = a.pour_100g || {};
+    const g = Math.max(1, Math.round(Number(a.quantite_g) || 100));
+    const nom = a.marque && !String(a.nom).toLowerCase().includes(String(a.marque).toLowerCase()) ? `${a.nom} – ${a.marque}` : a.nom;
+    const x = { texte: nom, nom, g, qte: `${g} g`, k100: Number(c.kcal) || 0, p100: Number(c.proteines) || 0, g100: Number(c.glucides) || 0, l100: Number(c.lipides) || 0,
+      ia: { source: a.source, detail: a.detail || "" } };
+    if (a.source === "etiquette" || a.source === "site") {
+      x.requete = norm(nom);
+      x.produit = { nom: a.nom, marque: a.marque || "", k100: x.k100, p100: x.p100, g100: x.g100, l100: x.l100, portion: g, portionLabel: `${g} g` };
+    }
+    return Object.assign(x, macrosItem(x, g));
+  });
+}
+let photoIA = { image: null, apercu: null, enCours: false, erreur: "" };
+function lireImage(file) {
+  return new Promise((ok, ko) => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 1568, k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      ok(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => ko(new Error("Image illisible"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+async function lancerIA(params, bouton) {
+  if (photoIA.enCours) return;
+  photoIA.enCours = true; photoIA.erreur = "";
+  if (onglet === "photo") render(); else if (bouton) { bouton.disabled = true; bouton.textContent = "✨ Claude cherche…"; }
+  try {
+    const rep = await analyserIA(params);
+    const items = itemsDepuisIA(rep);
+    if (!items.length) throw new Error("Aucun aliment reconnu.");
+    brouillon = items; brouillon.remarque = rep.remarque || "";
+    photoIA = { image: null, apercu: null, enCours: false, erreur: "" };
+    dessinerAnalyse("Journée");
+  } catch (e) { photoIA.enCours = false; photoIA.erreur = e.message; toast("⚠️ " + e.message, 5000); }
+  if (onglet === "photo" || onglet === "repas") render();
+}
+function vuePhoto() {
+  if (!cleIA()) return `<div class="card"><h2>📷 Photo de ton repas</h2>
+    <p class="small">Prends ton assiette ou un emballage en photo : Claude reconnaît les aliments, lit le tableau nutritionnel s'il y en a un, cherche la fiche des marques sur Internet, puis remplit tes calories et tes macros.</p>
+    <p class="small muted">Il faut une clé API Claude, à créer une seule fois sur <b>platform.claude.com</b> (menu API keys), avec un peu de crédit. Une analyse coûte environ 2 à 5 centimes. La clé reste uniquement sur ce téléphone.</p>
+    <label class="lbl">Clé API</label><input id="cle-api" type="password" placeholder="sk-ant-…" autocomplete="off">
+    <button class="btn full mt" data-a="sauver-cle">Enregistrer la clé</button></div>`;
+  if (photoIA.enCours) return `<div class="card vide"><div style="font-size:40px">✨</div><b>Claude analyse ton repas…</b><div class="muted small mt">Lecture de la photo et recherche des fiches nutritionnelles, environ 10 à 40 secondes.</div></div>`;
+  return `<div class="card"><h2>📷 Photo de ton repas</h2>
+      <p class="muted small">Assiette, plat, emballage ou tableau nutritionnel : si un tableau est lisible, ce sont ses chiffres qui sont utilisés.</p>
+      ${photoIA.apercu ? `<img src="${photoIA.apercu}" style="width:100%;border-radius:12px;margin:6px 0" alt="Photo du repas">` : ""}
+      <div class="row">
+        <label class="btn grow" style="text-align:center">📷 Prendre une photo<input type="file" id="photo-cam" accept="image/*" capture="environment" class="hidden"></label>
+        <label class="btn sec grow" style="text-align:center">🖼️ Galerie<input type="file" id="photo-gal" accept="image/*" class="hidden"></label>
+      </div>
+      <label class="lbl">Précisions (facultatif)</label>
+      <input id="photo-txt" placeholder="Ex : j'en ai mangé la moitié, 250 g de pâtes cuites…">
+      ${photoIA.image ? `<button class="btn ok full mt" data-a="analyser-photo">✨ Analyser la photo</button>` : ""}
+      ${photoIA.erreur ? `<div class="small inconnu mt">⚠️ ${esc(photoIA.erreur)}</div>` : ""}
+    </div>
+    <div class="card"><h3>Sans photo</h3>
+      <div class="muted small mb">Décris ton repas : Claude cherche les fiches des marques sur leur site ou sur le web.</div>
+      <textarea id="ia-txt" placeholder="Ex : 120 g de pâtes protéinées Barilla, sauce tomate Panzani, 1 skyr Siggi's"></textarea>
+      <button class="btn full mt" data-a="analyser-ia-texte">✨ Analyser avec Claude</button></div>`;
+}
 // ---------------------------------------------------------------------
 function vueProgres() {
   const poids = [...db.poids].sort((a, b) => a.date.localeCompare(b.date));
@@ -834,6 +1155,9 @@ function vueReglages() {
       <input readonly value="${esc(location.origin + location.pathname)}?actif=…&repos=…&pas=…&poids=…">
       <p class="muted small">${(() => { const k = Object.keys(db.sante || {}).sort().pop(); return k ? `Dernière réception : ${dateFr(k + "T12:00")}` : "Aucune donnée reçue pour l'instant."; })()}</p>
       <button class="btn sec full" data-a="coller-sante">Coller des données Santé (presse-papier)</button></div>
+    <div class="card"><h2>Claude (photos et recherche web)</h2>
+      ${cleIA() ? `<p class="small">Clé API enregistrée sur ce téléphone (…${esc(cleIA().slice(-4))}). Elle n'est jamais incluse dans les sauvegardes exportées.</p><button class="btn bad full" data-a="suppr-cle">Supprimer la clé</button>`
+      : `<p class="muted small">Ajoute une clé API Claude (platform.claude.com) pour analyser des photos de repas et chercher les fiches des marques sur le web. Environ 2 à 5 centimes par analyse.</p><input id="cle-api" type="password" placeholder="sk-ant-…" autocomplete="off"><button class="btn full mt" data-a="sauver-cle">Enregistrer la clé</button>`}</div>
     <div class="card"><h2>Sauvegarde</h2>
       <p class="muted small">Tes données sont enregistrées sur cet appareil, dans ce navigateur. Exporte une sauvegarde de temps en temps (et avant de changer de téléphone) : tu pourras la réimporter n'importe où.</p>
       <div class="row"><button class="btn grow" data-a="exporter">⬇︎ Exporter</button><button class="btn sec grow" data-a="importer">⬆︎ Importer</button></div>
@@ -885,6 +1209,20 @@ document.addEventListener("click", (ev) => {
     case "me-remplacer": { const i = +d.e; choisirExo((nom) => { const e = s.exos[i]; s.exos[i] = exoPourSeance(nom, e.series.length, e.rmin, e.rmax); sauver(); render(); }); break; }
     case "annuler-seance": if (confirm("Abandonner cette séance ? Rien ne sera enregistré.")) { db.enCours = null; arreterMinuteur(); sauver(); render(); } break;
     case "terminer": terminer(); break;
+    case "sauver-cle": { const k = ($("#cle-api") || {}).value?.trim(); if (!k || !k.startsWith("sk-")) return toast("Colle une clé API qui commence par sk-ant-…"); localStorage.setItem(CLE_API, k); render(); toast("Clé enregistrée sur ce téléphone ✓"); break; }
+    case "suppr-cle": if (confirm("Supprimer la clé API de ce téléphone ?")) { localStorage.removeItem(CLE_API); render(); } break;
+    case "analyser-photo": lancerIA({ image: photoIA.image, texte: $("#photo-txt").value.trim() }); break;
+    case "analyser-ia-texte": { const t = $("#ia-txt").value.trim(); if (!t) return toast("Décris ce que tu as mangé."); lancerIA({ texte: t }); break; }
+    case "analyser-ia-repas": { const t = $("#repas-txt").value.trim(); if (!t) return toast("Écris ce que tu as mangé."); lancerIA({ texte: t }, el); break; }
+    case "activite": ouvrirActivite($("#activite-txt").value); break;
+    case "valider-activite": {
+      const min = num($("#act-min").value) || 0, kcal = num($("#act-kcal").value) || 0;
+      if (!min) return toast("Indique une durée.");
+      const fin = new Date(); fin.setDate(fin.getDate() - Number($("#act-jour").value)); if ($("#act-jour").value !== "0") fin.setHours(19, 0, 0, 0);
+      const debut = fin.getTime() - min * 60000;
+      db.seances.push({ id: uid(), date: new Date(debut).toISOString(), debut, fin: fin.getTime(), jourId: null, jour: $("#act-nom").value.trim() || "Activité", activite: true, exos: [], kcal: Math.round(kcal) });
+      db.seances.sort((a, b) => a.debut - b.debut);
+      sauver(); fermerModal(); render(); toast(`Ajouté : +${Math.round(kcal)} kcal dépensées ✓`); break; }
     case "voir-seance": voirSeance(d.id); break;
     case "suppr-seance": if (confirm("Supprimer définitivement cette séance ?")) { db.seances = db.seances.filter((x) => x.id !== d.id); sauver(); fermerModal(); render(); } break;
 
@@ -926,9 +1264,14 @@ document.addEventListener("click", (ev) => {
     case "ajout-exo-prog": { const ji = +d.j; choisirExo((nom) => { db.programme.jours[ji].exos.push({ nom, series: estCardio(nom) ? 1 : 3, rmin: estCardio(nom) ? 10 : 8, rmax: estCardio(nom) ? 30 : 12 }); sauver(); render(); }); break; }
 
     // repas
-    case "analyser": ouvrirAnalyse($("#repas-txt").value, $("#repas-moment").value); break;
-    case "rapide": ouvrirAnalyse(d.t, $("#repas-moment").value); break;
+    case "analyser": ouvrirAnalyse($("#repas-txt").value, "Journée"); break;
+    case "rapide": ouvrirAnalyse(d.t, "Journée"); break;
     case "jour-repas": { const x = new Date(etat.jourRepas + "T12:00"); x.setDate(x.getDate() + Number(d.d)); if (jourCle(x) <= jourCle()) { etat.jourRepas = jourCle(x); render(); } break; }
+    case "choisir-produit": { const x = brouillon[d.i]; appliquerProduit(x, x.choix[d.k]); x.voirChoix = false; majCarteBrouillon(+d.i); break; }
+    case "cuit-sec": { const x = brouillon[d.i]; x.g = Math.round(x.g / 2.5); x.qte = `${x.g} g sec (pesé cuit)`; x.sec = false; Object.assign(x, macrosItem(x, x.g)); majCarteBrouillon(+d.i); break; }
+    case "voir-choix": brouillon[d.i].voirChoix = !brouillon[d.i].voirChoix; majCarteBrouillon(+d.i); break;
+    case "annuler-produit": { const x = brouillon[d.i]; Object.assign(x, x.avantWeb, { produit: null, avantWeb: null }); if (!x.inconnu) Object.assign(x, macrosItem(x, x.g)); else Object.assign(x, { kcal: null, prot: null, gl: null, li: null }); majCarteBrouillon(+d.i); break; }
+    case "web-manuel": { const x = brouillon[d.i]; const q = prompt("Produit et marque à chercher (ex : skyr danone, prince lu, big mac)", x.requete || x.texte); if (q) { x.voirChoix = true; lancerRechercheWeb(+d.i, true, q); } break; }
     case "suppr-brouillon": brouillon.splice(d.i, 1); dessinerAnalyse($("[data-a=valider-repas]").dataset.m); break;
     case "valider-repas": {
       const cle = etat.jourRepas;
@@ -942,7 +1285,15 @@ document.addEventListener("click", (ev) => {
           const nom = x.texte.charAt(0).toUpperCase() + x.texte.slice(1);
           if (!db.alimentsPerso.some((a) => norm(a[0]) === norm(nom))) { db.alimentsPerso.push([nom, norm(x.texte), k, m.prot, 100, "1 portion", m.gl, m.li]); nouveaux++; }
           db.repas[cle].push({ id: uid(), moment: d.m, texte: x.texte, nom, qte: "1 portion", kcal: Math.round(k), ...m });
-        } else db.repas[cle].push({ id: uid(), moment: d.m, texte: x.texte, nom: x.nom, qte: x.qte, kcal: x.kcal, prot: x.prot, gl: x.gl, li: x.li });
+        } else {
+          db.repas[cle].push({ id: uid(), moment: d.m, texte: x.texte, nom: x.nom, qte: x.qte, kcal: x.kcal, prot: x.prot, gl: x.gl, li: x.li });
+          // produit trouvé en ligne : mémorisé pour la prochaine fois (et hors connexion)
+          if (x.produit && x.requete && !db.alimentsPerso.some((a) => norm(a[0]) === norm(x.nom))) {
+            const o = x.produit;
+            db.alimentsPerso.push([x.nom, [x.requete, norm(o.nom), norm(o.nom + " " + o.marque)].join("|"), o.k100, o.p100, o.portion || x.g || 100, o.portionLabel || (o.portion ? o.portion + " g" : "1 portion"), o.g100, o.l100]);
+            nouveaux++;
+          }
+        }
       }
       if (nouveaux) INDEX_ALIM = null;
       sauver(); fermerModal(); render(); toast(nouveaux ? `Ajouté ✓ · ${nouveaux} plat(s) mémorisé(s)` : "Ajouté ✓"); break; }
@@ -992,6 +1343,9 @@ document.addEventListener("input", (ev) => {
 document.addEventListener("change", (ev) => {
   const t = ev.target;
   if (t.id === "sel-exo-prog") { etat.exoProgres = t.value; render(); }
+  if ((t.id === "photo-cam" || t.id === "photo-gal") && t.files[0]) {
+    lireImage(t.files[0]).then((url) => { photoIA.apercu = url; photoIA.image = url.split(",")[1]; photoIA.erreur = ""; render(); }).catch((e) => toast(e.message));
+  }
   if (t.dataset.p) { const k = t.dataset.p; db.profil[k] = t.type === "checkbox" ? t.checked : k === "sexe" ? t.value : num(t.value) ?? db.profil[k]; sauver(); if (onglet === "reglages") render(); }
   if (t.id === "fichier-import" && t.files[0]) {
     const r = new FileReader();
@@ -1007,6 +1361,7 @@ document.addEventListener("change", (ev) => {
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" && ev.target.id === "repas-txt" && !ev.shiftKey) { ev.preventDefault(); $("[data-a=analyser]").click(); }
   if (ev.key === "Enter" && ev.target.id === "poids-val") $("[data-a=ajout-poids]").click();
+  if (ev.key === "Enter" && ev.target.id === "activite-txt") $("[data-a=activite]").click();
 });
 $$(".tabs button").forEach((b) => b.addEventListener("click", () => aller(b.dataset.tab)));
 $("#btn-reglages").addEventListener("click", () => aller("reglages"));

@@ -28,13 +28,13 @@ main{padding:14px;max-width:720px;margin:0 auto}
 .grow{flex:1;min-width:0}
 .mt{margin-top:10px}.mb{margin-bottom:10px}
 
-button.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:15px;font-weight:600}
-button.btn:active{background:var(--acc2)}
-button.btn.sec{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
-button.btn.ok{background:var(--ok)}
-button.btn.bad{background:transparent;color:var(--bad);border:1px solid var(--bad)}
-button.btn.full{width:100%}
-button.btn.sm{padding:7px 10px;font-size:13px;border-radius:8px}
+.btn{display:inline-block;text-align:center;text-decoration:none;cursor:pointer;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:15px;font-weight:600}
+.btn:active{background:var(--acc2)}
+.btn.sec{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+.btn.ok{background:var(--ok)}
+.btn.bad{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+.btn.full{width:100%}
+.btn.sm{padding:7px 10px;font-size:13px;border-radius:8px}
 button.lien{background:none;border:0;color:var(--acc);font-size:14px;padding:4px}
 button.x{background:none;border:0;color:var(--txt2);font-size:18px;padding:2px 6px}
 

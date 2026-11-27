@@ -937,10 +937,34 @@ async function analyserIA({ texte = "", image = null }) {
     throw new Error("Impossible de joindre Claude : " + (e.message || e));
   }
   if (r.stop_reason === "refusal") throw new Error("Claude n'a pas pu analyser cette demande.");
-  const txt = contenuAssistant.filter((b) => b.type === "text").map((b) => b.text).join("");
-  const m = txt.match(/```json\s*([\s\S]*?)```/) || txt.match(/(\{[\s\S]*\})/);
-  if (!m) throw new Error("Réponse de Claude illisible, réessaie.");
-  return JSON.parse(m[1]);
+  return extraireJSON(contenuAssistant.filter((b) => b.type === "text").map((b) => b.text).join(""));
+}
+function extraireJSON(txt) {
+  const m = String(txt).match(/```(?:json)?\s*([\s\S]*?)```/) || String(txt).match(/(\{[\s\S]*\})/);
+  if (!m) throw new Error("Je ne trouve pas les données dans ce texte : copie toute la réponse de Claude.");
+  const j = m[1].trim().replace(/[“”]/g, '"').replace(/,\s*([}\]])/g, "$1");
+  try { return JSON.parse(j); } catch { throw new Error("La réponse de Claude est incomplète : recopie-la en entier."); }
+}
+// --- Mode gratuit : consigne à coller dans l'app Claude (abonnement), réponse à recoller ici ---
+const CONSIGNE_CLAUDE = `Tu es mon coach nutrition (je suis en prise de muscle propre). Analyse la photo jointe et/ou ma description de ce que je mange, et donne les valeurs nutritionnelles de chaque aliment.
+
+Règles, par ordre de priorité :
+1. Si un tableau de valeurs nutritionnelles ou une étiquette est lisible sur la photo, utilise UNIQUEMENT ces chiffres (source "etiquette").
+2. Sinon, pour un produit de marque, cherche sa fiche sur le web : site officiel de la marque d'abord, puis Open Food Facts, puis un site ou blog fiable (source "site", et indique le site dans "detail").
+3. Sinon, estime avec des valeurs moyennes françaises (Ciqual) (source "estimation").
+Pour les pâtes, le riz et les féculents, précise si c'est cru/sec ou cuit, et donne la quantité dans le même état.
+Estime la quantité que je mange vraiment, en grammes (taille de l'assiette, portion de l'emballage ou ce que je précise).
+
+Réponds UNIQUEMENT avec un bloc de code json, sans autre texte, au format :
+{"aliments":[{"nom":"nom court","marque":"marque ou null","quantite_g":0,"pour_100g":{"kcal":0,"proteines":0,"glucides":0,"lipides":0},"source":"etiquette|site|estimation","detail":"précision courte"}],"remarque":""}
+
+Ce que je mange (photo jointe et/ou description) : `;
+function importerReponse(txt) {
+  const r = extraireJSON(txt);
+  const items = itemsDepuisIA(r);
+  if (!items.length) throw new Error("Aucun aliment dans cette réponse.");
+  brouillon = items; brouillon.remarque = r.remarque || "";
+  dessinerAnalyse("Journée");
 }
 // réponse de Claude → lignes du brouillon (quantité modifiable, macros recalculées)
 function itemsDepuisIA(rep) {
@@ -987,27 +1011,37 @@ async function lancerIA(params, bouton) {
   if (onglet === "photo" || onglet === "repas") render();
 }
 function vuePhoto() {
-  if (!cleIA()) return `<div class="card"><h2>📷 Photo de ton repas</h2>
-    <p class="small">Prends ton assiette ou un emballage en photo : Claude reconnaît les aliments, lit le tableau nutritionnel s'il y en a un, cherche la fiche des marques sur Internet, puis remplit tes calories et tes macros.</p>
-    <p class="small muted">Il faut une clé API Claude, à créer une seule fois sur <b>platform.claude.com</b> (menu API keys), avec un peu de crédit. Une analyse coûte environ 2 à 5 centimes. La clé reste uniquement sur ce téléphone.</p>
-    <label class="lbl">Clé API</label><input id="cle-api" type="password" placeholder="sk-ant-…" autocomplete="off">
-    <button class="btn full mt" data-a="sauver-cle">Enregistrer la clé</button></div>`;
   if (photoIA.enCours) return `<div class="card vide"><div style="font-size:40px">✨</div><b>Claude analyse ton repas…</b><div class="muted small mt">Lecture de la photo et recherche des fiches nutritionnelles, environ 10 à 40 secondes.</div></div>`;
-  return `<div class="card"><h2>📷 Photo de ton repas</h2>
-      <p class="muted small">Assiette, plat, emballage ou tableau nutritionnel : si un tableau est lisible, ce sont ses chiffres qui sont utilisés.</p>
+  const gratuit = `<div class="card"><h2>📷 Photo avec l'app Claude</h2>
+      <p class="muted small">Gratuit avec ton abonnement Claude. Si un tableau nutritionnel est lisible sur la photo, ce sont ses chiffres qui sont utilisés. Sinon, Claude cherche la marque sur le web ou estime.</p>
+      <ol class="small" style="padding-left:20px;margin:8px 0">
+        <li>Touche <b>Copier la consigne</b>, puis ouvre l'app Claude.</li>
+        <li>Colle la consigne, ajoute ta photo (bouton +) ou décris ton repas, puis envoie.</li>
+        <li>Copie la réponse de Claude (icône copier sous sa réponse).</li>
+        <li>Reviens ici et touche <b>Coller la réponse de Claude</b>.</li>
+      </ol>
+      <div class="row"><button class="btn grow" data-a="copier-consigne">1 · Copier la consigne</button>
+        <a class="btn sec" href="https://claude.ai/new" target="_blank">Ouvrir Claude ↗</a></div>
+      <button class="btn ok full mt" data-a="coller-reponse">2 · Coller la réponse de Claude</button>
+      <details class="mt" id="det-coller"><summary>Le bouton Coller ne marche pas ?</summary>
+        <textarea id="rep-claude" class="mt" placeholder="Appuie longuement ici puis « Coller »"></textarea>
+        <button class="btn sec full mt" data-a="lire-reponse">Valider</button></details>
+    </div>`;
+  if (!cleIA()) return gratuit + `<details class="card"><summary>Option payante : analyse directe dans l'appli (clé API)</summary>
+    <p class="muted small mt">Avec une clé API Claude (platform.claude.com, facturée à part, environ 2 à 5 centimes par analyse), la photo est analysée directement ici, sans copier-coller.</p>
+    <input id="cle-api" type="password" placeholder="sk-ant-…" autocomplete="off"><button class="btn sec full mt" data-a="sauver-cle">Enregistrer la clé</button></details>`;
+  return gratuit + `<div class="card"><h2>⚡ Analyse directe (clé API)</h2>
       ${photoIA.apercu ? `<img src="${photoIA.apercu}" style="width:100%;border-radius:12px;margin:6px 0" alt="Photo du repas">` : ""}
       <div class="row">
-        <label class="btn grow" style="text-align:center">📷 Prendre une photo<input type="file" id="photo-cam" accept="image/*" capture="environment" class="hidden"></label>
-        <label class="btn sec grow" style="text-align:center">🖼️ Galerie<input type="file" id="photo-gal" accept="image/*" class="hidden"></label>
+        <label class="btn grow">📷 Photo<input type="file" id="photo-cam" accept="image/*" capture="environment" class="hidden"></label>
+        <label class="btn sec grow">🖼️ Galerie<input type="file" id="photo-gal" accept="image/*" class="hidden"></label>
       </div>
       <label class="lbl">Précisions (facultatif)</label>
       <input id="photo-txt" placeholder="Ex : j'en ai mangé la moitié, 250 g de pâtes cuites…">
       ${photoIA.image ? `<button class="btn ok full mt" data-a="analyser-photo">✨ Analyser la photo</button>` : ""}
       ${photoIA.erreur ? `<div class="small inconnu mt">⚠️ ${esc(photoIA.erreur)}</div>` : ""}
-    </div>
-    <div class="card"><h3>Sans photo</h3>
-      <div class="muted small mb">Décris ton repas : Claude cherche les fiches des marques sur leur site ou sur le web.</div>
-      <textarea id="ia-txt" placeholder="Ex : 120 g de pâtes protéinées Barilla, sauce tomate Panzani, 1 skyr Siggi's"></textarea>
+      <label class="lbl">Ou décris ton repas</label>
+      <textarea id="ia-txt" placeholder="Ex : 120 g de pâtes protéinées Barilla, sauce tomate Panzani"></textarea>
       <button class="btn full mt" data-a="analyser-ia-texte">✨ Analyser avec Claude</button></div>`;
 }
 // ---------------------------------------------------------------------
@@ -1209,6 +1243,19 @@ document.addEventListener("click", (ev) => {
     case "me-remplacer": { const i = +d.e; choisirExo((nom) => { const e = s.exos[i]; s.exos[i] = exoPourSeance(nom, e.series.length, e.rmin, e.rmax); sauver(); render(); }); break; }
     case "annuler-seance": if (confirm("Abandonner cette séance ? Rien ne sera enregistré.")) { db.enCours = null; arreterMinuteur(); sauver(); render(); } break;
     case "terminer": terminer(); break;
+    case "copier-consigne":
+      (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(CONSIGNE_CLAUDE) : Promise.reject(new Error("x")))
+        .then(() => toast("Consigne copiée ✓ Colle-la dans l'app Claude avec ta photo."))
+        .catch(() => ouvrirModal(`<h2>Consigne à copier</h2><p class="muted small">Sélectionne tout le texte puis copie-le.</p><textarea style="min-height:260px">${esc(CONSIGNE_CLAUDE)}</textarea><button class="btn full mt" data-a="fermer">OK</button>`));
+      break;
+    case "coller-reponse": {
+      const ouvrirCase = (msg) => { const d = $("#det-coller"); if (d) d.open = true; toast("⚠️ " + msg, 5000); };
+      if (!navigator.clipboard || !navigator.clipboard.readText) { ouvrirCase("Colle la réponse dans la case ci-dessous."); break; }
+      navigator.clipboard.readText()
+        .then((t) => { try { importerReponse(t); } catch (e) { ouvrirCase(e.message); } })
+        .catch(() => ouvrirCase("Collage refusé : colle la réponse dans la case ci-dessous."));
+      break; }
+    case "lire-reponse": try { importerReponse($("#rep-claude").value); } catch (e) { toast("⚠️ " + e.message, 5000); } break;
     case "sauver-cle": { const k = ($("#cle-api") || {}).value?.trim(); if (!k || !k.startsWith("sk-")) return toast("Colle une clé API qui commence par sk-ant-…"); localStorage.setItem(CLE_API, k); render(); toast("Clé enregistrée sur ce téléphone ✓"); break; }
     case "suppr-cle": if (confirm("Supprimer la clé API de ce téléphone ?")) { localStorage.removeItem(CLE_API); render(); } break;
     case "analyser-photo": lancerIA({ image: photoIA.image, texte: $("#photo-txt").value.trim() }); break;

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carnet Muscu</title>
+<meta name="theme-color" content="#111418">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="titre">Séance</h1>
+  <button class="icon-btn" id="btn-reglages" aria-label="Réglages">⚙︎</button>
+</header>
+
+<main id="vue"></main>
+
+<div id="minuteur" class="minuteur hidden">
+  <span>Repos</span><strong id="minuteur-temps">1:30</strong>
+  <button id="minuteur-moins">−15</button><button id="minuteur-plus">+15</button><button id="minuteur-stop">✕</button>
+</div>
+
+<nav class="tabs">
+  <button data-tab="seance" class="active"><span>🏋️</span>Séance</button>
+  <button data-tab="programme"><span>📋</span>Programme</button>
+  <button data-tab="exercices"><span>🔎</span>Exercices</button>
+  <button data-tab="repas"><span>🍽️</span>Repas</button>
+  <button data-tab="progres"><span>📈</span>Progrès</button>
+</nav>
+
+<div id="modal" class="modal hidden"><div class="modal-box" id="modal-box"></div></div>
+<div id="toast" class="toast hidden"></div>
+<div id="tooltip" class="tooltip hidden"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

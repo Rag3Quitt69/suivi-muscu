@@ -1,0 +1,585 @@
+// =====================================================================
+//  Données intégrées : exercices / machines, aliments, programmes types
+// =====================================================================
+
+// [nom, groupe musculaire, matériel]
+const EXOS_BASE = [
+  // ---------- Pectoraux ----------
+  ["Développé couché barre", "Pectoraux", "Barre"],
+  ["Développé couché haltères", "Pectoraux", "Haltères"],
+  ["Développé incliné barre", "Pectoraux", "Barre"],
+  ["Développé incliné haltères", "Pectoraux", "Haltères"],
+  ["Développé décliné barre", "Pectoraux", "Barre"],
+  ["Développé décliné haltères", "Pectoraux", "Haltères"],
+  ["Développé couché Smith machine", "Pectoraux", "Smith"],
+  ["Développé incliné Smith machine", "Pectoraux", "Smith"],
+  ["Chest press (presse pectorale assise)", "Pectoraux", "Machine"],
+  ["Chest press inclinée machine", "Pectoraux", "Machine"],
+  ["Chest press convergente (Hammer Strength)", "Pectoraux", "Machine"],
+  ["Développé décliné machine", "Pectoraux", "Machine"],
+  ["Pec deck / Butterfly", "Pectoraux", "Machine"],
+  ["Écarté couché haltères", "Pectoraux", "Haltères"],
+  ["Écarté incliné haltères", "Pectoraux", "Haltères"],
+  ["Écarté poulie vis-à-vis (haut vers bas)", "Pectoraux", "Poulie"],
+  ["Écarté poulie vis-à-vis (bas vers haut)", "Pectoraux", "Poulie"],
+  ["Écarté poulie à mi-hauteur", "Pectoraux", "Poulie"],
+  ["Pompes", "Pectoraux", "Poids du corps"],
+  ["Pompes déclinées (pieds surélevés)", "Pectoraux", "Poids du corps"],
+  ["Dips buste penché (pectoraux)", "Pectoraux", "Poids du corps"],
+  ["Pull-over haltère", "Pectoraux", "Haltères"],
+  ["Svend press", "Pectoraux", "Disque"],
+  ["Machine push", "Pectoraux", "Machine"],
+  ["Écarté poulie unilatéral", "Pectoraux", "Poulie"],
+
+  // ---------- Dos ----------
+  ["Tractions pronation", "Dos", "Poids du corps"],
+  ["Tractions supination (chin-up)", "Dos", "Poids du corps"],
+  ["Tractions prise neutre", "Dos", "Poids du corps"],
+  ["Tractions assistées machine", "Dos", "Machine"],
+  ["Tirage vertical poitrine (lat pulldown)", "Dos", "Poulie"],
+  ["Tirage vertical prise serrée triangle", "Dos", "Poulie"],
+  ["Tirage vertical supination", "Dos", "Poulie"],
+  ["Tirage vertical unilatéral", "Dos", "Poulie"],
+  ["Tirage vertical machine convergente", "Dos", "Machine"],
+  ["Gym80 Pull (machine)", "Dos", "Machine"],
+  ["Tirage horizontal poulie basse (seated row)", "Dos", "Poulie"],
+  ["Tirage horizontal prise large", "Dos", "Poulie"],
+  ["Rowing machine assis (chest supported)", "Dos", "Machine"],
+  ["Rowing machine convergent (Hammer Strength)", "Dos", "Machine"],
+  ["Rowing barre buste penché", "Dos", "Barre"],
+  ["Rowing Yates (supination)", "Dos", "Barre"],
+  ["Rowing Pendlay", "Dos", "Barre"],
+  ["Rowing haltère unilatéral", "Dos", "Haltères"],
+  ["Rowing haltères banc incliné", "Dos", "Haltères"],
+  ["Rowing T-bar", "Dos", "Barre"],
+  ["Rowing T-bar machine (poitrine appuyée)", "Dos", "Machine"],
+  ["Rowing Smith machine", "Dos", "Smith"],
+  ["Pull-over poulie haute (bras tendus)", "Dos", "Poulie"],
+  ["Pull-over machine", "Dos", "Machine"],
+  ["Soulevé de terre", "Dos", "Barre"],
+  ["Soulevé de terre trap bar", "Dos", "Barre"],
+  ["Rack pull", "Dos", "Barre"],
+  ["Rowing inversé (australien)", "Dos", "Poids du corps"],
+
+  // ---------- Lombaires ----------
+  ["Extension lombaire banc à 45°", "Lombaires", "Poids du corps"],
+  ["Extension lombaire machine", "Lombaires", "Machine"],
+  ["Good morning", "Lombaires", "Barre"],
+  ["Superman", "Lombaires", "Poids du corps"],
+
+  // ---------- Trapèzes ----------
+  ["Shrug barre", "Trapèzes", "Barre"],
+  ["Shrug haltères", "Trapèzes", "Haltères"],
+  ["Shrug machine", "Trapèzes", "Machine"],
+  ["Shrug Smith machine", "Trapèzes", "Smith"],
+  ["Face pull poulie", "Trapèzes", "Poulie"],
+
+  // ---------- Épaules ----------
+  ["Développé militaire barre debout", "Épaules", "Barre"],
+  ["Développé épaules haltères assis", "Épaules", "Haltères"],
+  ["Développé Arnold", "Épaules", "Haltères"],
+  ["Développé épaules machine (shoulder press)", "Épaules", "Machine"],
+  ["Développé épaules Smith machine", "Épaules", "Smith"],
+  ["Élévations latérales haltères", "Épaules", "Haltères"],
+  ["Élévations latérales poulie", "Épaules", "Poulie"],
+  ["Élévations latérales machine", "Épaules", "Machine"],
+  ["Élévations frontales haltères", "Épaules", "Haltères"],
+  ["Élévations frontales poulie", "Épaules", "Poulie"],
+  ["Oiseau haltères (deltoïde postérieur)", "Épaules", "Haltères"],
+  ["Reverse pec deck (oiseau machine)", "Épaules", "Machine"],
+  ["Oiseau poulie croisée", "Épaules", "Poulie"],
+  ["Rowing menton (upright row)", "Épaules", "Barre"],
+  ["Landmine press", "Épaules", "Barre"],
+
+  // ---------- Biceps ----------
+  ["Curl barre droite", "Biceps", "Barre"],
+  ["Curl barre EZ", "Biceps", "Barre"],
+  ["Curl haltères alterné", "Biceps", "Haltères"],
+  ["Curl marteau", "Biceps", "Haltères"],
+  ["Curl incliné haltères", "Biceps", "Haltères"],
+  ["Curl concentré", "Biceps", "Haltères"],
+  ["Curl pupitre barre EZ (Larry Scott)", "Biceps", "Barre"],
+  ["Curl pupitre machine", "Biceps", "Machine"],
+  ["Curl poulie basse", "Biceps", "Poulie"],
+  ["Curl poulie haute (double biceps)", "Biceps", "Poulie"],
+  ["Curl corde poulie (marteau)", "Biceps", "Poulie"],
+  ["Curl araignée (spider curl)", "Biceps", "Haltères"],
+  ["Curl Bayesian (poulie derrière)", "Biceps", "Poulie"],
+  ["Curl assis sur banc (haltères)", "Biceps", "Haltères"],
+
+  // ---------- Triceps ----------
+  ["Extension triceps poulie haute barre", "Triceps", "Poulie"],
+  ["Extension triceps poulie haute corde", "Triceps", "Poulie"],
+  ["Extension triceps unilatérale poulie", "Triceps", "Poulie"],
+  ["Extension triceps nuque poulie (overhead)", "Triceps", "Poulie"],
+  ["Extension triceps nuque haltère", "Triceps", "Haltères"],
+  ["Barre au front (skull crusher)", "Triceps", "Barre"],
+  ["Développé couché prise serrée", "Triceps", "Barre"],
+  ["Dips barres parallèles", "Triceps", "Poids du corps"],
+  ["Dips machine assis", "Triceps", "Machine"],
+  ["Dips entre deux bancs", "Triceps", "Poids du corps"],
+  ["Kickback haltère", "Triceps", "Haltères"],
+  ["Kickback poulie", "Triceps", "Poulie"],
+  ["Extension triceps machine", "Triceps", "Machine"],
+  ["Pompes diamant", "Triceps", "Poids du corps"],
+
+  // ---------- Avant-bras ----------
+  ["Curl poignets barre", "Avant-bras", "Barre"],
+  ["Curl poignets inversé", "Avant-bras", "Barre"],
+  ["Curl inversé barre EZ", "Avant-bras", "Barre"],
+  ["Farmer walk", "Avant-bras", "Haltères"],
+  ["Suspension à la barre (dead hang)", "Avant-bras", "Poids du corps"],
+
+  // ---------- Quadriceps ----------
+  ["Squat barre", "Quadriceps", "Barre"],
+  ["Squat avant (front squat)", "Quadriceps", "Barre"],
+  ["Squat Smith machine", "Quadriceps", "Smith"],
+  ["Hack squat machine", "Quadriceps", "Machine"],
+  ["Hack squat inversé", "Quadriceps", "Machine"],
+  ["Pendulum squat", "Quadriceps", "Machine"],
+  ["Belt squat", "Quadriceps", "Machine"],
+  ["Presse à cuisses 45°", "Quadriceps", "Machine"],
+  ["Presse à cuisses horizontale", "Quadriceps", "Machine"],
+  ["Presse à cuisses verticale", "Quadriceps", "Machine"],
+  ["Leg extension", "Quadriceps", "Machine"],
+  ["Leg extension unilatéral", "Quadriceps", "Machine"],
+  ["Fentes avant haltères", "Quadriceps", "Haltères"],
+  ["Fentes marchées", "Quadriceps", "Haltères"],
+  ["Fentes Smith machine", "Quadriceps", "Smith"],
+  ["Squat bulgare", "Quadriceps", "Haltères"],
+  ["Goblet squat", "Quadriceps", "Haltères"],
+  ["Step-up sur banc", "Quadriceps", "Haltères"],
+  ["Sissy squat", "Quadriceps", "Poids du corps"],
+  ["Squat au poids du corps", "Quadriceps", "Poids du corps"],
+
+  // ---------- Ischio-jambiers ----------
+  ["Leg curl allongé", "Ischios", "Machine"],
+  ["Leg curl assis", "Ischios", "Machine"],
+  ["Leg curl debout unilatéral", "Ischios", "Machine"],
+  ["Soulevé de terre jambes tendues (roumain)", "Ischios", "Barre"],
+  ["Soulevé de terre roumain haltères", "Ischios", "Haltères"],
+  ["Soulevé de terre jambes tendues Smith", "Ischios", "Smith"],
+  ["Nordic curl", "Ischios", "Poids du corps"],
+  ["Glute ham raise (GHR)", "Ischios", "Machine"],
+  ["Leg curl poulie / à la bande", "Ischios", "Poulie"],
+
+  // ---------- Fessiers ----------
+  ["Hip thrust barre", "Fessiers", "Barre"],
+  ["Hip thrust machine", "Fessiers", "Machine"],
+  ["Hip thrust Smith machine", "Fessiers", "Smith"],
+  ["Pont fessier (glute bridge)", "Fessiers", "Poids du corps"],
+  ["Kickback fessier poulie", "Fessiers", "Poulie"],
+  ["Kickback fessier machine (glute machine)", "Fessiers", "Machine"],
+  ["Abducteurs machine (écartement)", "Fessiers", "Machine"],
+  ["Abduction hanche poulie", "Fessiers", "Poulie"],
+  ["Pull-through poulie", "Fessiers", "Poulie"],
+  ["Kettlebell swing", "Fessiers", "Kettlebell"],
+
+  // ---------- Adducteurs ----------
+  ["Adducteurs machine (rapprochement)", "Adducteurs", "Machine"],
+  ["Adduction poulie", "Adducteurs", "Poulie"],
+  ["Squat sumo", "Adducteurs", "Haltères"],
+
+  // ---------- Mollets ----------
+  ["Mollets debout machine", "Mollets", "Machine"],
+  ["Mollets assis machine", "Mollets", "Machine"],
+  ["Mollets à la presse à cuisses", "Mollets", "Machine"],
+  ["Mollets Smith machine", "Mollets", "Smith"],
+  ["Mollets unilatéral haltère", "Mollets", "Haltères"],
+  ["Donkey calf raise", "Mollets", "Machine"],
+
+  // ---------- Abdos ----------
+  ["Crunch au sol", "Abdos", "Poids du corps"],
+  ["Crunch machine", "Abdos", "Machine"],
+  ["Crunch poulie haute à genoux", "Abdos", "Poulie"],
+  ["Relevé de jambes suspendu", "Abdos", "Poids du corps"],
+  ["Relevé de genoux à la chaise romaine", "Abdos", "Poids du corps"],
+  ["Gainage (planche)", "Abdos", "Poids du corps"],
+  ["Gainage latéral", "Abdos", "Poids du corps"],
+  ["Roue abdominale (ab wheel)", "Abdos", "Accessoire"],
+  ["Russian twist", "Abdos", "Poids du corps"],
+  ["Rotation buste machine", "Abdos", "Machine"],
+  ["Woodchopper poulie", "Abdos", "Poulie"],
+  ["Pallof press", "Abdos", "Poulie"],
+  ["Crunch décliné", "Abdos", "Poids du corps"],
+  ["Mountain climbers", "Abdos", "Poids du corps"],
+  ["Dead bug", "Abdos", "Poids du corps"],
+
+  // ---------- Cardio ----------
+  ["Tapis de course", "Cardio", "Cardio"],
+  ["Vélo d'appartement", "Cardio", "Cardio"],
+  ["Vélo elliptique", "Cardio", "Cardio"],
+  ["Rameur", "Cardio", "Cardio"],
+  ["Stairmaster (escalier)", "Cardio", "Cardio"],
+  ["Assault bike / Air bike", "Cardio", "Cardio"],
+  ["SkiErg", "Cardio", "Cardio"],
+  ["Corde à sauter", "Cardio", "Cardio"],
+  ["Marche inclinée tapis", "Cardio", "Cardio"],
+  ["Cardio (au choix)", "Cardio", "Cardio"],
+];
+
+const GROUPES = ["Pectoraux","Dos","Épaules","Biceps","Triceps","Avant-bras","Trapèzes","Lombaires",
+  "Quadriceps","Ischios","Fessiers","Adducteurs","Mollets","Abdos","Cardio"];
+
+const GROUPES_JAMBES = ["Quadriceps","Ischios","Fessiers","Adducteurs","Mollets"];
+
+// ---------------------------------------------------------------------
+//  Aliments : [nom, alias séparés par |, kcal/100 g, protéines/100 g,
+//              portion type en g, libellé de la portion]
+//  Les plats composés utilisent une assiette « normale ».
+// ---------------------------------------------------------------------
+const ALIMENTS_BASE = [
+  // Œufs, produits laitiers
+  ["Œuf", "oeuf|oeufs|œufs|egg", 145, 12.5, 55, "1 œuf"],
+  ["Omelette (2 œufs)", "omelette", 155, 11, 130, "omelette 2 œufs"],
+  ["Œufs brouillés", "oeufs brouilles|brouillés", 160, 11, 120, "2 œufs"],
+  ["Blanc d'œuf", "blanc d oeuf|blancs d oeufs|blanc oeuf", 52, 11, 33, "1 blanc"],
+  ["Lait demi-écrémé", "lait|lait demi ecreme", 46, 3.3, 250, "1 verre / bol"],
+  ["Lait entier", "lait entier", 64, 3.2, 250, "1 verre"],
+  ["Lait d'avoine", "lait avoine|lait végétal", 45, 1, 250, "1 verre"],
+  ["Yaourt nature", "yaourt|yogourt|yaourt nature", 60, 4, 125, "1 pot"],
+  ["Yaourt aux fruits", "yaourt fruits|yaourt aux fruits", 95, 3.5, 125, "1 pot"],
+  ["Yaourt grec", "yaourt grec|grec", 120, 6, 150, "1 pot"],
+  ["Skyr", "skyr", 62, 10.5, 150, "1 pot"],
+  ["Fromage blanc 0%", "fromage blanc 0|fromage blanc", 47, 7.5, 100, "100 g"],
+  ["Fromage blanc 3%", "fromage blanc 3", 75, 7, 100, "100 g"],
+  ["Petit-suisse", "petit suisse", 115, 9, 60, "1 pot"],
+  ["Emmental", "emmental|gruyère|gruyere|râpé|rape|fromage rape", 380, 28, 30, "1 portion"],
+  ["Camembert", "camembert|brie", 300, 20, 30, "1 portion"],
+  ["Comté", "comte|comté", 410, 27, 30, "1 portion"],
+  ["Fromage (moyenne)", "fromage", 350, 23, 30, "1 portion"],
+  ["Mozzarella", "mozzarella|mozza", 250, 18, 125, "1 boule"],
+  ["Feta", "feta", 265, 14, 50, "1 portion"],
+  ["Chèvre", "chevre|chèvre", 300, 19, 30, "1 portion"],
+  ["Raclette (fromage)", "raclette fromage", 340, 23, 200, "1 portion raclette"],
+  ["Beurre", "beurre", 740, 0.7, 10, "1 noisette"],
+  ["Crème fraîche", "creme fraiche|crème", 300, 2.4, 30, "1 c. à soupe"],
+  ["Crème dessert", "creme dessert|danette", 130, 3, 125, "1 pot"],
+
+  // Viandes, poissons
+  ["Blanc de poulet", "poulet|blanc de poulet|filet de poulet|escalope de poulet|chicken", 120, 23, 150, "1 filet"],
+  ["Cuisse de poulet", "cuisse de poulet|pilon", 200, 19, 150, "1 cuisse"],
+  ["Poulet rôti", "poulet roti|poulet rôti", 190, 26, 200, "1 portion"],
+  ["Dinde", "dinde|escalope de dinde", 110, 24, 150, "1 escalope"],
+  ["Steak haché 5%", "steak hache 5|steak haché 5", 125, 21, 125, "1 steak"],
+  ["Steak haché 15%", "steak hache|steak haché|steak|hamburger viande", 215, 18, 125, "1 steak"],
+  ["Bœuf (entrecôte)", "entrecote|entrecôte|boeuf|bœuf|faux filet|rumsteck", 190, 25, 200, "1 pièce"],
+  ["Rôti de porc", "porc|roti de porc|côte de porc|cote de porc", 200, 26, 150, "1 portion"],
+  ["Jambon blanc", "jambon|jambon blanc|jambon cuit", 115, 20, 45, "1 tranche"],
+  ["Jambon cru", "jambon cru|jambon de parme|jambon serrano", 250, 27, 20, "1 tranche"],
+  ["Lardons", "lardons|bacon", 300, 15, 50, "1 portion"],
+  ["Saucisse", "saucisse|saucisses|chipolata|merguez", 290, 14, 100, "1 saucisse"],
+  ["Saucisson", "saucisson|chorizo", 420, 25, 30, "5-6 rondelles"],
+  ["Agneau", "agneau|gigot|côtelette", 230, 24, 150, "1 portion"],
+  ["Canard (magret)", "canard|magret", 230, 20, 150, "1/2 magret"],
+  ["Thon en boîte", "thon|thon boite|thon au naturel", 115, 26, 100, "1 petite boîte"],
+  ["Saumon", "saumon|pavé de saumon|pave de saumon", 200, 20, 125, "1 pavé"],
+  ["Saumon fumé", "saumon fume|saumon fumé", 180, 23, 40, "1 tranche"],
+  ["Cabillaud / poisson blanc", "cabillaud|colin|merlu|poisson blanc|poisson|lieu|dorade|bar", 85, 18, 150, "1 filet"],
+  ["Poisson pané", "poisson pane|poisson pané|fish stick", 210, 13, 100, "2 bâtonnets"],
+  ["Crevettes", "crevettes|crevette|gambas", 95, 21, 100, "1 portion"],
+  ["Sardines à l'huile", "sardines|sardine", 210, 25, 90, "1 boîte"],
+  ["Surimi", "surimi", 105, 8, 15, "1 bâtonnet"],
+  ["Tofu", "tofu", 120, 13, 100, "1 portion"],
+
+  // Féculents
+  ["Riz cuit", "riz|riz blanc|riz basmati|riz cuit", 130, 2.7, 200, "1 assiette"],
+  ["Riz complet cuit", "riz complet", 125, 2.8, 200, "1 assiette"],
+  ["Pâtes cuites", "pates|pâtes|spaghetti|spaghettis|penne|tagliatelles|macaroni|coquillettes|fusilli", 150, 5, 250, "1 assiette"],
+  ["Pâtes complètes cuites", "pates completes|pâtes complètes", 140, 5.5, 250, "1 assiette"],
+  ["Semoule cuite", "semoule|couscous graine", 115, 4, 200, "1 assiette"],
+  ["Quinoa cuit", "quinoa", 120, 4.4, 180, "1 assiette"],
+  ["Pommes de terre vapeur", "pommes de terre|pomme de terre|patate|patates|pdt", 80, 2, 200, "2-3 pommes de terre"],
+  ["Purée", "puree|purée|écrasé", 95, 2, 200, "1 assiette"],
+  ["Frites", "frites|frite", 300, 3.5, 150, "1 portion moyenne"],
+  ["Potatoes", "potatoes|pommes de terre sautees|pommes sautées", 210, 3, 150, "1 portion"],
+  ["Patate douce", "patate douce", 90, 1.6, 200, "1 portion"],
+  ["Lentilles cuites", "lentilles|lentille", 115, 9, 200, "1 assiette"],
+  ["Pois chiches cuits", "pois chiches|pois chiche", 140, 8, 150, "1 portion"],
+  ["Haricots rouges", "haricots rouges", 110, 8, 150, "1 portion"],
+  ["Flocons d'avoine", "avoine|flocons d avoine|flocons avoine|porridge|oats", 370, 13, 50, "1 bol (50 g sec)"],
+  ["Céréales petit-déjeuner", "cereales|céréales|corn flakes|muesli|granola|chocapic", 390, 8, 40, "1 bol"],
+  ["Pain", "pain|pain blanc|tranche de pain|tartine|tartines", 270, 9, 40, "1 tranche / tartine"],
+  ["Baguette", "baguette", 270, 9, 250, "1 baguette entière"],
+  ["Pain complet", "pain complet|pain aux céréales|pain cereales", 245, 9, 40, "1 tranche"],
+  ["Pain de mie", "pain de mie", 265, 8, 25, "1 tranche"],
+  ["Biscotte", "biscotte|biscottes", 400, 11, 9, "1 biscotte"],
+  ["Croissant", "croissant|croissants", 410, 8, 60, "1 croissant"],
+  ["Pain au chocolat", "pain au chocolat|chocolatine", 420, 7.5, 70, "1 pain au chocolat"],
+  ["Brioche", "brioche", 360, 8, 40, "1 tranche"],
+  ["Galette de riz", "galette de riz|galettes de riz", 385, 8, 9, "1 galette"],
+  ["Wrap / tortilla", "wrap|tortilla", 300, 8, 60, "1 galette"],
+
+  // Plats composés
+  ["Pizza", "pizza|pizzas|margherita|reine", 250, 11, 350, "1 pizza individuelle"],
+  ["Part de pizza", "part de pizza|part pizza", 250, 11, 120, "1 part"],
+  ["Burger", "burger|cheeseburger|hamburger", 260, 13, 220, "1 burger"],
+  ["Big Mac / gros burger", "big mac|double burger|whopper", 255, 12, 230, "1 burger"],
+  ["Menu fast-food (burger + frites + soda)", "menu|menu mcdo|mcdo|menu fast food", 183, 5, 600, "1 menu"],
+  ["Kebab", "kebab|kebab frites|grec sandwich", 230, 11, 450, "1 kebab"],
+  ["Tacos (français)", "tacos|french tacos", 230, 10, 450, "1 tacos M"],
+  ["Sandwich jambon-beurre", "jambon beurre|sandwich jambon", 280, 12, 200, "1 sandwich"],
+  ["Sandwich poulet crudités", "sandwich poulet|sandwich", 230, 12, 250, "1 sandwich"],
+  ["Croque-monsieur", "croque monsieur|croque", 270, 14, 180, "1 croque"],
+  ["Panini", "panini", 260, 12, 220, "1 panini"],
+  ["Hot dog", "hot dog|hotdog", 260, 10, 150, "1 hot dog"],
+  ["Lasagnes", "lasagnes|lasagne", 150, 8, 350, "1 part"],
+  ["Pâtes bolognaise", "bolognaise|bolo|spaghetti bolognaise|pates bolo", 140, 7, 350, "1 assiette"],
+  ["Pâtes carbonara", "carbonara|carbo", 190, 8, 350, "1 assiette"],
+  ["Pâtes au pesto", "pesto|pates au pesto", 190, 6, 300, "1 assiette"],
+  ["Gratin dauphinois", "gratin dauphinois|gratin", 140, 3.5, 250, "1 portion"],
+  ["Hachis parmentier", "hachis parmentier|parmentier", 130, 7, 350, "1 assiette"],
+  ["Tartiflette", "tartiflette", 200, 8, 350, "1 assiette"],
+  ["Raclette (repas complet)", "raclette", 230, 11, 500, "1 repas"],
+  ["Couscous", "couscous", 150, 8, 450, "1 assiette"],
+  ["Paella", "paella", 150, 9, 400, "1 assiette"],
+  ["Chili con carne", "chili|chili con carne", 120, 8, 350, "1 assiette"],
+  ["Blanquette de veau", "blanquette", 130, 11, 350, "1 assiette (avec riz)"],
+  ["Bœuf bourguignon", "bourguignon|boeuf bourguignon", 140, 13, 300, "1 assiette"],
+  ["Pot-au-feu", "pot au feu", 100, 10, 400, "1 assiette"],
+  ["Poulet curry riz", "poulet curry|curry|poulet au curry", 150, 9, 400, "1 assiette"],
+  ["Poulet riz légumes", "poulet riz|poulet riz legumes|riz poulet", 130, 11, 400, "1 assiette"],
+  ["Riz cantonais", "riz cantonais|riz frit", 170, 6, 300, "1 assiette"],
+  ["Nouilles sautées / pad thaï", "nouilles|nouilles sautees|pad thai|wok", 160, 7, 350, "1 assiette"],
+  ["Sushis", "sushi|sushis|maki|makis|california", 150, 6, 30, "1 pièce"],
+  ["Plateau sushis", "plateau sushi|plateau", 150, 6, 350, "1 plateau 12 pièces"],
+  ["Poke bowl", "poke|poke bowl|bowl", 140, 8, 450, "1 bowl"],
+  ["Quiche lorraine", "quiche|quiche lorraine", 260, 10, 150, "1 part"],
+  ["Tarte salée", "tarte salee|tarte salée|tarte aux poireaux", 240, 8, 150, "1 part"],
+  ["Crêpe salée / galette complète", "galette complete|galette complète|galette bretonne", 200, 10, 250, "1 galette"],
+  ["Salade composée", "salade composee|salade composée|salade cesar|salade césar|salade nicoise", 130, 7, 350, "1 grande salade"],
+  ["Soupe de légumes", "soupe|velouté|veloute|potage", 40, 1.2, 300, "1 bol"],
+  ["Ratatouille", "ratatouille", 60, 1.2, 250, "1 portion"],
+  ["Taboulé", "taboule|taboulé", 160, 4, 200, "1 portion"],
+  ["Croque végétarien / plat végé", "plat vege|plat végé|curry de legumes", 120, 5, 350, "1 assiette"],
+  ["Steak frites", "steak frites", 230, 12, 400, "1 assiette"],
+  ["Moules frites", "moules frites|moules", 170, 10, 600, "1 casserole + frites"],
+  ["Fish and chips", "fish and chips", 220, 10, 400, "1 assiette"],
+  ["Welsh", "welsh", 280, 13, 450, "1 welsh"],
+  ["Nuggets", "nuggets|nugget", 270, 15, 18, "1 nugget"],
+  ["Cordon bleu", "cordon bleu", 240, 13, 100, "1 cordon bleu"],
+  ["Ravioli", "ravioli|raviolis", 140, 5, 300, "1 assiette"],
+  ["Gnocchis", "gnocchi|gnocchis", 160, 4, 250, "1 assiette"],
+  ["Risotto", "risotto", 160, 4.5, 300, "1 assiette"],
+  ["Burrito", "burrito", 210, 9, 350, "1 burrito"],
+  ["Fajitas", "fajitas|fajita", 190, 10, 150, "1 fajita"],
+
+  // Légumes
+  ["Légumes verts", "legumes|légumes|haricots verts|brocoli|brocolis|courgette|courgettes|epinards|épinards|chou fleur|poivron|aubergine", 30, 2, 200, "1 portion"],
+  ["Salade verte", "salade|salade verte|laitue", 15, 1.3, 80, "1 bol"],
+  ["Tomate", "tomate|tomates", 18, 0.9, 120, "1 tomate"],
+  ["Carotte", "carotte|carottes|carottes rapees", 36, 0.8, 100, "1 portion"],
+  ["Concombre", "concombre", 12, 0.7, 150, "1/2 concombre"],
+  ["Avocat", "avocat|guacamole", 190, 2, 100, "1/2 avocat"],
+  ["Maïs", "mais|maïs", 100, 3, 100, "1 portion"],
+  ["Champignons", "champignons|champignon", 25, 3, 100, "1 portion"],
+  ["Petits pois", "petits pois", 80, 5, 150, "1 portion"],
+
+  // Fruits
+  ["Banane", "banane|bananes", 90, 1.1, 120, "1 banane"],
+  ["Pomme", "pomme|pommes", 52, 0.3, 150, "1 pomme"],
+  ["Poire", "poire|poires", 55, 0.4, 160, "1 poire"],
+  ["Orange", "orange|oranges|clementine|clémentine|mandarine", 45, 0.9, 150, "1 orange"],
+  ["Kiwi", "kiwi|kiwis", 60, 1.1, 75, "1 kiwi"],
+  ["Fraises", "fraises|fraise|framboises|myrtilles|fruits rouges", 35, 0.8, 150, "1 bol"],
+  ["Raisin", "raisin|raisins", 70, 0.7, 150, "1 grappe"],
+  ["Mangue", "mangue", 65, 0.8, 200, "1/2 mangue"],
+  ["Ananas", "ananas", 50, 0.5, 150, "2 tranches"],
+  ["Pêche / nectarine", "peche|pêche|nectarine|abricot|abricots|prune", 45, 0.9, 130, "1 fruit"],
+  ["Compote", "compote", 75, 0.3, 100, "1 gourde / pot"],
+  ["Fruits secs (dattes, raisins secs)", "dattes|datte|raisins secs|abricots secs|fruits secs", 290, 2.5, 30, "1 poignée"],
+  ["Fruit (moyenne)", "fruit|fruits", 55, 0.7, 150, "1 fruit"],
+
+  // Oléagineux, matières grasses
+  ["Amandes", "amandes|amande|noix|noisettes|cajou|noix de cajou|pistaches|oleagineux", 600, 21, 30, "1 poignée"],
+  ["Cacahuètes", "cacahuetes|cacahuètes|arachides", 590, 26, 30, "1 poignée"],
+  ["Beurre de cacahuète", "beurre de cacahuete|beurre de cacahuète|peanut butter", 600, 25, 15, "1 c. à soupe"],
+  ["Huile d'olive", "huile|huile d olive|huile olive", 900, 0, 10, "1 c. à soupe"],
+  ["Mayonnaise", "mayonnaise|mayo", 700, 1.5, 15, "1 c. à soupe"],
+  ["Ketchup", "ketchup", 110, 1.2, 15, "1 c. à soupe"],
+  ["Sauce (moyenne)", "sauce|sauce burger|sauce blanche|sauce algerienne|samourai", 450, 1, 30, "1 portion"],
+  ["Vinaigrette", "vinaigrette", 450, 0.5, 15, "1 c. à soupe"],
+
+  // Sucré
+  ["Chocolat noir", "chocolat noir|carré de chocolat", 550, 8, 10, "1 carré"],
+  ["Chocolat au lait", "chocolat au lait|chocolat", 540, 7, 10, "1 carré"],
+  ["Nutella / pâte à tartiner", "nutella|pate a tartiner|pâte à tartiner", 540, 6, 15, "1 c. à soupe"],
+  ["Confiture", "confiture|miel", 280, 0.4, 15, "1 c. à soupe"],
+  ["Sucre", "sucre", 400, 0, 5, "1 morceau / c. à café"],
+  ["Biscuits", "biscuit|biscuits|gateau sec|petit beurre|prince|cookies|cookie", 480, 6, 12, "1 biscuit"],
+  ["Barre chocolatée", "barre chocolatee|mars|snickers|twix|kinder bueno|bounty", 480, 6, 50, "1 barre"],
+  ["Barre de céréales", "barre de cereales|barre céréales", 420, 6, 25, "1 barre"],
+  ["Barre protéinée", "barre proteinee|barre protéinée|barre protein", 360, 33, 60, "1 barre"],
+  ["Gâteau / pâtisserie", "gateau|gâteau|patisserie|pâtisserie|éclair|eclair|tarte|tarte aux pommes|brownie|fondant", 380, 5, 100, "1 part"],
+  ["Crêpe sucrée", "crepe|crêpe|crepes|crêpes", 230, 6, 60, "1 crêpe"],
+  ["Gaufre", "gaufre|gaufres", 350, 6, 80, "1 gaufre"],
+  ["Glace", "glace|glaces|sorbet|magnum", 200, 3.5, 70, "1 boule / bâtonnet"],
+  ["Donut", "donut|donuts|beignet", 420, 5, 60, "1 donut"],
+  ["Madeleine", "madeleine|madeleines", 450, 6, 25, "1 madeleine"],
+  ["Bonbons", "bonbons|bonbon|haribo|dragibus", 350, 5, 30, "1 poignée"],
+  ["Chips", "chips", 530, 6, 30, "1 petit paquet"],
+  ["Pop-corn", "pop corn|popcorn", 480, 8, 30, "1 petit paquet"],
+
+  // Boissons
+  ["Eau", "eau|eau gazeuse|perrier", 0, 0, 500, "1 bouteille"],
+  ["Café", "cafe|café|expresso|espresso|thé|the|tisane", 2, 0.1, 50, "1 tasse"],
+  ["Café au lait / latte", "cafe au lait|latte|cappuccino|capuccino", 45, 2.5, 250, "1 tasse"],
+  ["Soda (Coca, etc.)", "coca|coca cola|soda|fanta|sprite|oasis|ice tea|orangina|pepsi", 42, 0, 330, "1 canette"],
+  ["Soda zéro", "coca zero|zero|light|coca light|pepsi max", 1, 0, 330, "1 canette"],
+  ["Jus d'orange", "jus|jus d orange|jus de fruit|jus de fruits", 45, 0.7, 250, "1 verre"],
+  ["Boisson énergisante", "red bull|monster|boisson energisante", 45, 0, 250, "1 canette"],
+  ["Bière", "biere|bière|demi|pinte", 43, 0.4, 330, "1 bouteille / demi"],
+  ["Vin", "vin|vin rouge|vin blanc|rosé|rose", 85, 0.1, 125, "1 verre"],
+  ["Cocktail / alcool fort", "cocktail|mojito|whisky|vodka|rhum|pastis", 200, 0, 100, "1 verre"],
+  ["Smoothie", "smoothie", 55, 0.8, 250, "1 verre"],
+  ["Shaker de whey (à l'eau)", "whey|shaker|proteine|protéine|shake proteine", 380, 78, 30, "1 dose (30 g)"],
+  ["Gainer", "gainer|mass gainer", 380, 20, 100, "1 dose"],
+  ["Chocolat chaud", "chocolat chaud", 80, 3, 250, "1 tasse"],
+];
+
+
+// ---------------------------------------------------------------------
+//  Programmes types (séries, reps min, reps max)
+// ---------------------------------------------------------------------
+// [exercice, séries, reps min, reps max, note facultative]
+// Fourchettes : 6–8 sur les polyarticulaires lourds, 8–10 sur les machines polyarticulaires,
+// 10–12 sur l'isolation. Cardio : minutes.
+const PROGRAMME_DEFAUT = "Mon programme (5 séances)";
+const PROGRAMMES_TYPES = {
+  "Mon programme (5 séances)": [
+    { nom: "Séance 1 · Pecs / Triceps", exos: [
+      ["Développé couché barre", 3, 6, 8], ["Machine push", 3, 8, 10], ["Élévations latérales machine", 3, 10, 12],
+      ["Écarté poulie unilatéral", 3, 10, 12], ["Dips barres parallèles", 3, 6, 10],
+      ["Extension triceps poulie haute barre", 3, 8, 10], ["Extension triceps poulie haute corde", 3, 10, 12],
+      ["Marche inclinée tapis", 1, 20, 25, "Inclinaison 18 %, vitesse 4,5 km/h"] ] },
+    { nom: "Séance 2 · Dos / Biceps", exos: [
+      ["Tractions pronation", 3, 6, 8, "Lestées : note le lest dans la colonne kg"], ["Rowing machine assis (chest supported)", 3, 8, 10],
+      ["Tirage vertical unilatéral", 3, 8, 10, "Machine, un bras après l'autre"], ["Curl marteau", 3, 10, 12],
+      ["Curl assis sur banc (haltères)", 3, 10, 12], ["Curl poulie basse", 3, 10, 12],
+      ["Crunch poulie haute à genoux", 3, 10, 15], ["Marche inclinée tapis", 1, 20, 25, "Inclinaison 18 %, vitesse 4,5 km/h"] ] },
+    { nom: "Séance 3 · Jambes", exos: [
+      ["Crunch poulie haute à genoux", 3, 10, 15, "Ajoute tes exercices jambes du jour avec « + Ajouter un exercice »"] ] },
+    { nom: "Séance 4 · Pecs / Dos", exos: [
+      ["Développé couché barre", 3, 6, 8], ["Machine push", 3, 8, 10],
+      ["Écarté poulie vis-à-vis (haut vers bas)", 3, 10, 12], ["Tractions pronation", 3, 6, 8, "Lestées"],
+      ["Gym80 Pull (machine)", 3, 8, 10],
+      ["Extension triceps poulie haute corde", 3, 10, 12, "Superset avec le curl poulie qui suit"], ["Curl poulie basse", 3, 10, 12, "Superset avec l'extension triceps poulie"],
+      ["Extension triceps poulie haute barre", 3, 8, 10, "Superset avec le curl barre qui suit"], ["Curl barre EZ", 3, 8, 10, "Superset avec le triceps poulie barre"],
+      ["Marche inclinée tapis", 1, 20, 25, "Inclinaison 18 %, vitesse 4,5 km/h"] ] },
+    { nom: "Séance 5 · Épaules / Triceps", exos: [
+      ["Développé militaire barre debout", 3, 6, 8], ["Élévations latérales machine", 3, 10, 12],
+      ["Élévations latérales poulie", 3, 10, 12], ["Dips barres parallèles", 3, 6, 10],
+      ["Extension triceps poulie haute barre", 3, 8, 10], ["Extension triceps poulie haute corde", 3, 10, 12],
+      ["Extension triceps unilatérale poulie", 3, 10, 12], ["Crunch poulie haute à genoux", 3, 10, 15],
+      ["Marche inclinée tapis", 1, 20, 25, "Inclinaison 18 %, vitesse 4,5 km/h"] ] },
+  ],
+  "Push / Pull / Legs (3 à 6 j)": [
+    { nom: "Push (pecs, épaules, triceps)", exos: [
+      ["Développé couché barre", 4, 6, 10], ["Développé incliné haltères", 3, 8, 12],
+      ["Développé épaules machine (shoulder press)", 3, 8, 12], ["Élévations latérales haltères", 4, 12, 15],
+      ["Écarté poulie vis-à-vis (haut vers bas)", 3, 12, 15], ["Extension triceps poulie haute corde", 3, 10, 15] ] },
+    { nom: "Pull (dos, biceps)", exos: [
+      ["Tractions pronation", 4, 6, 10], ["Rowing barre buste penché", 4, 8, 10],
+      ["Tirage horizontal poulie basse (seated row)", 3, 10, 12], ["Face pull poulie", 3, 12, 15],
+      ["Curl barre EZ", 3, 8, 12], ["Curl marteau", 3, 10, 12] ] },
+    { nom: "Legs (jambes)", exos: [
+      ["Squat barre", 4, 6, 10], ["Presse à cuisses 45°", 3, 10, 12],
+      ["Soulevé de terre jambes tendues (roumain)", 3, 8, 12], ["Leg extension", 3, 12, 15],
+      ["Leg curl assis", 3, 10, 15], ["Mollets debout machine", 4, 10, 15] ] },
+  ],
+  "Upper / Lower (4 j)": [
+    { nom: "Haut du corps A", exos: [
+      ["Développé couché barre", 4, 6, 8], ["Rowing barre buste penché", 4, 6, 10],
+      ["Développé épaules haltères assis", 3, 8, 12], ["Tirage vertical poitrine (lat pulldown)", 3, 10, 12],
+      ["Curl haltères alterné", 3, 10, 12], ["Extension triceps poulie haute barre", 3, 10, 12] ] },
+    { nom: "Bas du corps A", exos: [
+      ["Squat barre", 4, 6, 8], ["Soulevé de terre jambes tendues (roumain)", 3, 8, 10],
+      ["Presse à cuisses 45°", 3, 10, 12], ["Leg curl allongé", 3, 10, 12], ["Mollets debout machine", 4, 10, 15],
+      ["Gainage (planche)", 3, 30, 60] ] },
+    { nom: "Haut du corps B", exos: [
+      ["Développé incliné haltères", 4, 8, 10], ["Tractions pronation", 4, 6, 10],
+      ["Chest press (presse pectorale assise)", 3, 10, 12], ["Rowing haltère unilatéral", 3, 10, 12],
+      ["Élévations latérales poulie", 3, 12, 15], ["Curl marteau", 3, 10, 12], ["Barre au front (skull crusher)", 3, 10, 12] ] },
+    { nom: "Bas du corps B", exos: [
+      ["Hack squat machine", 4, 8, 12], ["Hip thrust barre", 3, 8, 12], ["Fentes marchées", 3, 10, 12],
+      ["Leg extension", 3, 12, 15], ["Leg curl assis", 3, 10, 15], ["Crunch poulie haute à genoux", 3, 12, 15] ] },
+  ],
+  "Full body (3 j)": [
+    { nom: "Full body A", exos: [
+      ["Squat barre", 3, 6, 10], ["Développé couché barre", 3, 6, 10], ["Rowing barre buste penché", 3, 8, 10],
+      ["Élévations latérales haltères", 3, 12, 15], ["Curl barre EZ", 2, 10, 12] ] },
+    { nom: "Full body B", exos: [
+      ["Soulevé de terre", 3, 5, 8], ["Développé militaire barre debout", 3, 6, 10],
+      ["Tirage vertical poitrine (lat pulldown)", 3, 8, 12], ["Presse à cuisses 45°", 3, 10, 12],
+      ["Extension triceps poulie haute corde", 2, 10, 15] ] },
+    { nom: "Full body C", exos: [
+      ["Hack squat machine", 3, 8, 12], ["Développé incliné haltères", 3, 8, 12],
+      ["Rowing machine assis (chest supported)", 3, 10, 12], ["Leg curl allongé", 3, 10, 12],
+      ["Relevé de jambes suspendu", 3, 10, 15] ] },
+  ],
+  "Débutant 100 % machines (3 j)": [
+    { nom: "Machines A", exos: [
+      ["Presse à cuisses 45°", 3, 10, 12], ["Chest press (presse pectorale assise)", 3, 10, 12],
+      ["Tirage vertical poitrine (lat pulldown)", 3, 10, 12], ["Développé épaules machine (shoulder press)", 3, 10, 12],
+      ["Crunch machine", 3, 12, 15] ] },
+    { nom: "Machines B", exos: [
+      ["Leg extension", 3, 12, 15], ["Leg curl assis", 3, 12, 15], ["Pec deck / Butterfly", 3, 12, 15],
+      ["Rowing machine assis (chest supported)", 3, 10, 12], ["Curl pupitre machine", 3, 10, 12],
+      ["Extension triceps machine", 3, 10, 12] ] },
+    { nom: "Machines C", exos: [
+      ["Hack squat machine", 3, 10, 12], ["Chest press inclinée machine", 3, 10, 12],
+      ["Tirage horizontal poulie basse (seated row)", 3, 10, 12], ["Élévations latérales machine", 3, 12, 15],
+      ["Mollets assis machine", 3, 12, 15], ["Abducteurs machine (écartement)", 3, 12, 15] ] },
+  ],
+};
+
+// ---------------------------------------------------------------------
+//  Lipides (g / 100 g) de chaque aliment ou plat. Les glucides se déduisent :
+//  glucides = (kcal − 4 × protéines − 9 × lipides) / 4
+//  Pour les boissons alcoolisées, les glucides sont donnés directement (l'alcool apporte 7 kcal/g).
+// ---------------------------------------------------------------------
+const LIPIDES = {
+  "Œuf": 10, "Omelette (2 œufs)": 11.5, "Œufs brouillés": 12, "Blanc d'œuf": 0.2, "Lait demi-écrémé": 1.6, "Lait entier": 3.6,
+  "Lait d'avoine": 1.5, "Yaourt nature": 1.5, "Yaourt aux fruits": 2.5, "Yaourt grec": 9, "Skyr": 0.2, "Fromage blanc 0%": 0.2,
+  "Fromage blanc 3%": 3, "Petit-suisse": 6, "Emmental": 29, "Camembert": 24, "Comté": 33, "Fromage (moyenne)": 28,
+  "Mozzarella": 19, "Feta": 21, "Chèvre": 24, "Raclette (fromage)": 27, "Beurre": 82, "Crème fraîche": 30, "Crème dessert": 3.5,
+  "Blanc de poulet": 2, "Cuisse de poulet": 13, "Poulet rôti": 10, "Dinde": 1.5, "Steak haché 5%": 5, "Steak haché 15%": 15,
+  "Bœuf (entrecôte)": 10, "Rôti de porc": 10, "Jambon blanc": 4, "Jambon cru": 15, "Lardons": 25, "Saucisse": 25, "Saucisson": 33,
+  "Agneau": 15, "Canard (magret)": 15, "Thon en boîte": 1, "Saumon": 13, "Saumon fumé": 10, "Cabillaud / poisson blanc": 1,
+  "Poisson pané": 10, "Crevettes": 1.5, "Sardines à l'huile": 13, "Surimi": 1.5, "Tofu": 7,
+  "Riz cuit": 0.3, "Riz complet cuit": 1, "Pâtes cuites": 0.9, "Pâtes complètes cuites": 1.2, "Semoule cuite": 0.5, "Quinoa cuit": 1.9,
+  "Pommes de terre vapeur": 0.1, "Purée": 3.5, "Frites": 15, "Potatoes": 9, "Patate douce": 0.2, "Lentilles cuites": 0.5,
+  "Pois chiches cuits": 2.5, "Haricots rouges": 0.5, "Flocons d'avoine": 7, "Céréales petit-déjeuner": 5, "Pain": 1.5, "Baguette": 1.5,
+  "Pain complet": 3, "Pain de mie": 4, "Biscotte": 6, "Croissant": 21, "Pain au chocolat": 22, "Brioche": 13, "Galette de riz": 3,
+  "Wrap / tortilla": 7, "Pizza": 10, "Part de pizza": 10, "Burger": 11, "Big Mac / gros burger": 13, "Menu fast-food (burger + frites + soda)": 7.5,
+  "Kebab": 11, "Tacos (français)": 11, "Sandwich jambon-beurre": 11, "Sandwich poulet crudités": 8, "Croque-monsieur": 14, "Panini": 11,
+  "Hot dog": 14, "Lasagnes": 7, "Pâtes bolognaise": 4.5, "Pâtes carbonara": 9, "Pâtes au pesto": 9, "Gratin dauphinois": 8,
+  "Hachis parmentier": 6, "Tartiflette": 12, "Raclette (repas complet)": 13, "Couscous": 6, "Paella": 5, "Chili con carne": 4.5,
+  "Blanquette de veau": 5, "Bœuf bourguignon": 7, "Pot-au-feu": 4, "Poulet curry riz": 5, "Poulet riz légumes": 3, "Riz cantonais": 6,
+  "Nouilles sautées / pad thaï": 6, "Sushis": 3, "Plateau sushis": 3, "Poke bowl": 5, "Quiche lorraine": 18, "Tarte salée": 15,
+  "Crêpe salée / galette complète": 9, "Salade composée": 8, "Soupe de légumes": 1.5, "Ratatouille": 4, "Taboulé": 7,
+  "Croque végétarien / plat végé": 5, "Steak frites": 13, "Moules frites": 8, "Fish and chips": 11, "Welsh": 16, "Nuggets": 16,
+  "Cordon bleu": 13, "Ravioli": 4, "Gnocchis": 3, "Risotto": 6, "Burrito": 8, "Fajitas": 8,
+  "Légumes verts": 0.4, "Salade verte": 0.2, "Tomate": 0.2, "Carotte": 0.2, "Concombre": 0.1, "Avocat": 18, "Maïs": 1.5,
+  "Champignons": 0.3, "Petits pois": 0.4, "Banane": 0.3, "Pomme": 0.2, "Poire": 0.1, "Orange": 0.1, "Kiwi": 0.5, "Fraises": 0.3,
+  "Raisin": 0.2, "Mangue": 0.4, "Ananas": 0.1, "Pêche / nectarine": 0.2, "Compote": 0.2, "Fruits secs (dattes, raisins secs)": 0.5,
+  "Fruit (moyenne)": 0.2, "Amandes": 52, "Cacahuètes": 49, "Beurre de cacahuète": 50, "Huile d'olive": 100, "Mayonnaise": 77,
+  "Ketchup": 0.2, "Sauce (moyenne)": 45, "Vinaigrette": 47, "Chocolat noir": 40, "Chocolat au lait": 31, "Nutella / pâte à tartiner": 31,
+  "Confiture": 0, "Sucre": 0, "Biscuits": 20, "Barre chocolatée": 23, "Barre de céréales": 12, "Barre protéinée": 12,
+  "Gâteau / pâtisserie": 18, "Crêpe sucrée": 9, "Gaufre": 17, "Glace": 10, "Donut": 23, "Madeleine": 24, "Bonbons": 0.3,
+  "Chips": 34, "Pop-corn": 25, "Eau": 0, "Café": 0, "Café au lait / latte": 1.8, "Soda (Coca, etc.)": 0, "Soda zéro": 0,
+  "Jus d'orange": 0.1, "Boisson énergisante": 0, "Bière": 0, "Vin": 0, "Cocktail / alcool fort": 0, "Smoothie": 0.3,
+  "Shaker de whey (à l'eau)": 6, "Gainer": 4, "Chocolat chaud": 3,
+};
+const GLUCIDES_DIRECTS = { "Bière": 3.5, "Vin": 2.6, "Cocktail / alcool fort": 10 };
+
+// macros complètes pour 100 g : { p, g, l }
+function macros100(nom, kcal, prot) {
+  const l = LIPIDES[nom] ?? 0;
+  const g = GLUCIDES_DIRECTS[nom] ?? Math.max(0, (kcal - 4 * prot - 9 * l) / 4);
+  return { p: prot, g: Math.round(g * 10) / 10, l };
+}
+
+// Dépense du cardio (MET). Marche à 4,5 km/h et 18 % de pente ≈ 10 MET (équation ACSM de la marche).
+const MET_CARDIO = { "Marche inclinée tapis": 10, "Tapis de course": 9, "Vélo d'appartement": 7, "Vélo elliptique": 7, "Rameur": 7.5,
+  "Stairmaster (escalier)": 9, "Assault bike / Air bike": 9, "SkiErg": 8, "Corde à sauter": 11, "Cardio (au choix)": 7.5 };
